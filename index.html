@@ -17,7 +17,7 @@ html,body{height:100%;overflow:hidden}
 body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:var(--bottom);-webkit-user-select:none;user-select:none}
 #sky{position:fixed;inset:0;background:linear-gradient(var(--top),var(--bottom));transition:background 1s}
 main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;
- padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 10px)}
+ padding:calc(env(safe-area-inset-top) + 30px) 16px calc(env(safe-area-inset-bottom) + 10px)}
 header,footer{position:relative;z-index:3;width:100%}
 #date{font-size:17px;font-weight:500}
 #time{font-size:min(23vw,12vh,104px);font-weight:200;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -25,14 +25,20 @@ header,footer{position:relative;z-index:3;width:100%}
 #place{font-size:24px;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
 #weather{font-size:17px;margin-top:4px;min-height:1.4em}
 #stage{flex:1;min-height:0;width:100%;max-width:640px;position:relative;display:flex;align-items:center;justify-content:center}
-#city{width:112%;max-width:none;height:100%;object-fit:contain;transition:filter 1s,opacity .4s;filter:var(--filter,none)}
+#city{width:108%;max-width:none;height:100%;object-fit:contain;transition:filter 1s,opacity .4s;filter:var(--filter,none)}
 #note{font-size:13px;min-height:1.5em;margin-bottom:6px}
-nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-button{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.55);border-radius:99px;padding:8px 14px;cursor:pointer}
-button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1f324a;font-weight:600}
+form{display:flex;gap:6px;max-width:420px;margin:0 auto}
+input{flex:1;min-width:0;font:inherit;font-size:16px;color:#1f324a;background:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.7);border-radius:99px;padding:9px 16px;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
+button{font:inherit;font-size:15px;flex:none;white-space:nowrap;color:inherit;background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.55);border-radius:99px;padding:8px 14px;cursor:pointer}
+#results{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:22vh;overflow-y:auto}
+#results:not(:empty){margin-bottom:8px}
+#back{margin-bottom:8px}
+[hidden]{display:none!important}
 #credit{font-size:10px;opacity:.7;margin-top:8px}
 #credit a{color:inherit}
 #fx{position:fixed;inset:0;z-index:2;pointer-events:none;width:100%;height:100%}
+/* 從主畫面開啟時，iOS 的 100% 高度可能少算狀態列，改用完整螢幕高度 */
+@media (display-mode:standalone){html,body,main{height:100vh}}
 body.night{--ink:#eef3fb}
 @media (prefers-reduced-motion:reduce){#fx{display:none}}
 </style>
@@ -50,18 +56,18 @@ body.night{--ink:#eef3fb}
   <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
   <footer>
     <div id="note"></div>
-    <nav>
-      <button data-city="auto" aria-pressed="true">目前位置</button>
-      <button data-city="taipei" aria-pressed="false">台北</button>
-      <button data-city="taichung" aria-pressed="false">台中</button>
-      <button data-city="kaohsiung" aria-pressed="false">高雄</button>
-    </nav>
+    <button id="back" type="button" hidden>📍 回到目前位置</button>
+    <div id="results" aria-live="polite"></div>
+    <form id="search" role="search">
+      <input id="q" type="search" placeholder="搜尋其他城市" aria-label="搜尋其他城市" enterkeyhint="search" autocomplete="off">
+      <button type="submit">搜尋</button>
+    </form>
     <div id="credit">天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）· 地名 <a href="https://www.bigdatacloud.com/">BigDataCloud</a></div>
   </footer>
 </main>
 <script>
 'use strict';
-/* 要新增縣市：把圖放進 img/，在這裡加一行，並在上面加按鈕（按鈕非必要） */
+/* 要新增專屬圖：把圖放進 img/，在這裡加一行 */
 const CITIES = {
   'TW-TPE': {key:'taipei',    name:'台北市', lat:25.0340, lon:121.5645},
   'TW-TXG': {key:'taichung',  name:'台中市', lat:24.1627, lon:120.6406},
@@ -69,14 +75,21 @@ const CITIES = {
 };
 /* 縣市名稱 → 代碼（定位服務沒給代碼時的備援） */
 const NAMES = {'臺北市':'TW-TPE','台北市':'TW-TPE','台北':'TW-TPE','臺中市':'TW-TXG','台中市':'TW-TXG','台中':'TW-TXG','高雄市':'TW-KHH','高雄':'TW-KHH'};
+/* 台灣 22 縣市（搜尋用，座標為縣市政府附近的概略位置） */
+const TAIWAN = [
+  ['臺北市',25.04,121.56,'TW-TPE'],['新北市',25.01,121.47],['桃園市',24.99,121.30],['臺中市',24.16,120.65,'TW-TXG'],['臺南市',22.99,120.19],['高雄市',22.62,120.31,'TW-KHH'],
+  ['基隆市',25.13,121.74],['新竹市',24.81,120.97],['新竹縣',24.83,121.01],['苗栗縣',24.56,120.82],['彰化縣',24.08,120.54],['南投縣',23.90,120.69],['雲林縣',23.71,120.54],
+  ['嘉義市',23.48,120.45],['嘉義縣',23.46,120.29],['屏東縣',22.68,120.49],['宜蘭縣',24.73,121.76],['花蓮縣',23.98,121.60],['臺東縣',22.76,121.14],['澎湖縣',23.57,119.58],
+  ['金門縣',24.45,118.38],['連江縣',26.16,119.95]
+].map(([name,lat,lon,code])=>({name,lat,lon,code}));
 const $ = id => document.getElementById(id);
-let mode = 'auto', here = null, weather = null, request = 0, fetchedAt = 0;
+let picked = null, timeZone, here = null, weather = null, request = 0, fetchedAt = 0;
 
 function tick(){
-  const now = new Date();
-  $('date').textContent = new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long'}).format(now);
-  const p = n => String(n).padStart(2,'0');
-  $('time').innerHTML = `${p(now.getHours())}:${p(now.getMinutes())}<small>${p(now.getSeconds())}</small>`;
+  const now = new Date(), tz = picked ? timeZone : undefined;
+  $('date').textContent = new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long',timeZone:tz}).format(now);
+  const t = Object.fromEntries(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:tz}).formatToParts(now).map(x=>[x.type,x.value]));
+  $('time').innerHTML = `${t.hour}:${t.minute}<small>${t.second}</small>`;
 }
 
 function describe(code){
@@ -131,6 +144,7 @@ async function loadWeather(lat,lon,id){
   try{
     const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`);
     if(id!==request) return;
+    timeZone = d.timezone;
     weather = {code:d.current.weather_code, temp:d.current.temperature_2m, rise:d.daily.sunrise[0]*1000, set:d.daily.sunset[0]*1000};
     const [icon,text] = describe(weather.code);
     $('weather').textContent = `${icon} ${text} ${Math.round(weather.temp)}°C`;
@@ -152,16 +166,18 @@ async function loadPlace(lat,lon,id){
   }catch(e){
     if(id!==request) return;
     $('place').textContent = `北緯 ${lat.toFixed(3)} 東經 ${lon.toFixed(3)}`;
-    setImage('generic'); $('note').textContent = '地名查詢失敗，點「目前位置」再試一次';
+    setImage('generic'); $('note').textContent = '地名查詢失敗，請稍後重新開啟再試';
   }
 }
 
 function refresh(){
   const id = ++request; fetchedAt = Date.now();
-  if(mode!=='auto'){
-    const c = Object.values(CITIES).find(c=>c.key===mode);
-    $('place').textContent = c.name; $('note').textContent = '預覽模式';
-    setImage(c.key); loadWeather(c.lat,c.lon,id); return;
+  $('back').hidden = !picked;
+  if(picked){
+    const c = CITIES[picked.code];
+    $('place').textContent = picked.name;
+    $('note').textContent = c ? '' : `「${picked.name}」還沒有專屬圖，先顯示通用城市`;
+    setImage(c ? c.key : 'generic'); loadWeather(picked.lat,picked.lon,id); return;
   }
   const fail = msg => {
     if(id!==request) return;
@@ -175,16 +191,44 @@ function refresh(){
     const {latitude:lat, longitude:lon} = pos.coords;
     here = {lat,lon}; $('note').textContent = '';
     loadPlace(lat,lon,id); loadWeather(lat,lon,id);
-  }, err=>fail(err.code===1 ? '定位被拒絕：請到 iPhone 設定開啟 Safari 的定位權限' : '定位失敗，點「目前位置」再試一次'),
+  }, err=>fail(err.code===1 ? '定位被拒絕：請到 iPhone 設定開啟 Safari 的定位權限' : '定位失敗，請稍後重新開啟再試'),
   {enableHighAccuracy:false, timeout:15000, maximumAge:60000});
 }
 
-function select(m){
-  mode = m; weather = null; here = null; $('weather').textContent = '';
-  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.city===m));
-  paint(); refresh();
+function show(city){
+  picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
+  $('weather').textContent = ''; $('results').textContent = ''; $('q').value = '';
+  $('q').blur(); scrollTo(0,0);
+  tick(); paint(); refresh();
 }
-document.querySelectorAll('button').forEach(b=>b.onclick=()=>select(b.dataset.city));
+let searchId = 0;
+function message(text){ $('results').textContent = text; }
+function list(cities){
+  $('results').textContent = '';
+  for(const c of cities){
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = c.label || c.name; b.onclick = ()=>show(c);
+    $('results').append(b);
+  }
+}
+$('search').onsubmit = async e=>{
+  e.preventDefault();
+  const id = ++searchId, q = $('q').value.trim();
+  if(!q) return message('');
+  const norm = t => t.replace(/台/g,'臺');
+  const local = TAIWAN.filter(c=>c.name.includes(norm(q)));
+  if(local.length===1) return show(local[0]);
+  if(local.length) return list(local);
+  message('搜尋中…');
+  try{
+    const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=zh`);
+    if(id!==searchId) return;
+    if(!d.results) return message('找不到這個城市，可以改用英文名稱試試');
+    list(d.results.map(r=>({name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone})));
+  }catch(err){ if(id===searchId) message('搜尋失敗，請稍後再試'); }
+};
+$('q').addEventListener('input',()=>{ searchId++; message(''); });
+$('back').onclick = ()=>show(null);
 
 /* 天氣特效：雲、雨、雪、霧、星星 */
 const fx = {kind:'partly', night:false};
