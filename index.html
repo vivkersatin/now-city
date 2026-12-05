@@ -149,14 +149,14 @@ const made = new Map();  // 本次開啟期間已取得的 AI 圖
 /* 有 3D 模型的城市；載入完成前（或載入失敗時）顯示同名靜態圖 */
 const MODELS = new Set(TAIWAN.map(c=>c.key));
 let frame = null;
-function use3D(key){
+function use3D(key, hash=''){
   if(frame && frame.dataset.key!==key){
     frame.remove(); frame = null;
     $('stage').classList.remove('is3d'); document.body.classList.remove('show3d');
   }
   if(key && !frame){
     frame = document.createElement('iframe');
-    frame.dataset.key = key; frame.src = `city.html?c=${key}&embed=1`; frame.title = '3D 微縮城市';
+    frame.dataset.key = key; frame.src = `city.html?c=${key.split(':')[0]}&embed=1${hash}`; frame.title = '3D 微縮城市';
     $('stage').append(frame);
   }
 }
@@ -186,7 +186,32 @@ async function fetchArt(spec){
   if(!r.ok) throw new Error(r.status);
   return URL.createObjectURL(await r.blob());
 }
-/* 沒有專屬圖的地點：向 Worker 取圖，沒有就生成 */
+/* 國外城市：向 Worker 取 3D 清單，網頁自動組裝；失敗才改用 AI 圖 */
+const specs = new Map();
+async function fetchSpec(params){
+  const found = await getJSON(`${IMAGE_API}/spec?${new URLSearchParams(params)}`);
+  if(found.ready) return found;
+  const r = await fetch(`${IMAGE_API}/spec`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function model(params, name){
+  const q = new URLSearchParams(params).toString(), id = 'spec:'+q;
+  if(!frame || frame.dataset.key!=='auto:'+q) setImage('generic');   // 同一城市定時更新時不重載
+  artKey = id;
+  if(!specs.has(q)){
+    $('note').textContent = '3D 城市組裝中…';
+    const job = fetchSpec(params); specs.set(q, job);
+    job.catch(()=>specs.delete(q));
+  }
+  let d;
+  try{ d = await specs.get(q); }
+  catch(e){ if(artKey===id) art(params, name); return; }
+  if(artKey!==id) return;
+  use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name})));
+  $('note').textContent = d.curated ? '' : 'AI 挑選地標、自動組裝，內容可能有誤';
+}
+/* 沒有 3D 的地點：向 Worker 取圖，沒有就生成 */
 async function art(spec, name){
   const plain = `「${name}」還沒有專屬圖，先顯示通用城市`;
   if(!IMAGE_API || !spec){ setImage('generic'); $('note').textContent = plain; return; }
@@ -248,7 +273,7 @@ async function loadPlace(lat,lon,id){
         if(name) spec = {name, lat:lat.toFixed(2), lon:lon.toFixed(2), country:d.countryCode};
       }catch(e){}
     }
-    art(spec, label);
+    if(IMAGE_API && spec && !spec.tw) model(spec, label); else art(spec, label);
   }catch(e){
     if(id!==request) return;
     $('place').textContent = `北緯 ${lat.toFixed(3)} 東經 ${lon.toFixed(3)}`;
@@ -263,7 +288,9 @@ function refresh(){
     const c = CITIES[picked.code];
     $('place').textContent = picked.name;
     if(c){ setImage(c.key); $('note').textContent = ''; }
-    else art(picked.geoId ? {id:picked.geoId} : {tw:picked.name}, picked.name); loadWeather(picked.lat,picked.lon,id); return;
+    else if(IMAGE_API && picked.geoId) model({id:picked.geoId}, picked.name);
+    else art({tw:picked.name}, picked.name);
+    loadWeather(picked.lat,picked.lon,id); return;
   }
   const fail = msg => {
     if(id!==request) return;

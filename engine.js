@@ -4,7 +4,9 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const key = (new URLSearchParams(location.search).get('c')||'taipei').replace(/[^a-z]/g,'');
-const city = (await import(`./cities/${key}.js`)).default;
+const mod = (await import(`./cities/${key}.js`)).default;
+// c=auto：清單放在網址 # 後面（由主頁向 Worker 取得）
+const city = key==='auto' ? mod(JSON.parse(decodeURIComponent(location.hash.slice(1)))) : mod;
 document.title = '微縮'+city.name; document.querySelector('h1').textContent = city.name;
 const $ = id => document.getElementById(id);
 const embed = new URLSearchParams(location.search).has('embed');

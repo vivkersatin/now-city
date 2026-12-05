@@ -58,6 +58,9 @@ export default function auto(spec){
       pagoda:{size:[1,1],tall:2,y:2.6,draw(x,z){ pagoda(x,.04,z,6,.34); }},
       pyramid:{size:[3,3],y:2,draw(x,z,m=c.sand){ cone(x,.04,z,1.8,1.9,m,4); }},
       mountain:{size:[3,3],tall:4,y:3,draw(x,z,m=green){ mountain(x,z,1.5,2.6,m); K.pines(x,z+1.2,2.6,.4,10); }},
+      /* 電視塔／觀景塔 */
+      needle:{size:[2,2],tall:3,y:5,draw(x,z,m=c.cream){ for(let k=0;k<3;k++){ const a=k*2.094; put(new THREE.CylinderGeometry(.05,.1,1.3,6),m,x+Math.sin(a)*.24,.65,z+Math.cos(a)*.24,0,-Math.cos(a)*.18,Math.sin(a)*.18); }
+        cyl(x,.04,z,.09,.2,3.0,m,10); cyl(x,2.55,z,.46,.24,.2,c.slate,20); cyl(x,2.75,z,.3,.46,.14,winMat,20); cyl(x,3.04,z,.2,.2,.1,m,14); cyl(x,3.14,z,.012,.06,1.2,steel,6); ball(x,4.34,z,.05,glow(0xff4030,2.5)); }},
       lighthouse:{size:[1,1],y:2,draw(x,z){ lighthouse(x,0,z,1.3,c.temple); }}
     };
 
