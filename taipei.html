@@ -81,6 +81,12 @@ const white=M(0xf1eee6), stone=M(0xd9cfbb), red=M(0xb4402f), orange=M(0xe58f2c),
       green2=M(0x86b063), brown=M(0x7d5a41), road=M(0x565d67), pave=M(0xcdc8bd), water=M(0x3d86a6,{roughness:.15,metalness:.3,flatShading:false}),
       teal=M(0x4f9391,{roughness:.25,metalness:.5}), teal2=M(0x33696d,{metalness:.4}), steel=M(0xc3ccd4,{roughness:.3,metalness:.7}), gold=M(0xd9ad4f,{metalness:.7,roughness:.35});
 
+/* 夜間地標打燈；台北 101 依星期換色（日～六：紫紅橙黃綠藍靛） */
+const week=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Taipei',weekday:'short'}).format(new Date()));
+const color101=[0x9b4dff,0xff4040,0xff8a2a,0xffd633,0x35d46a,0x2f8cff,0x5a55ff][week];
+const floodlit=[[teal,color101,.5],[teal2,color101,.65],[steel,0xcfe0ff,.18],[blue,0x3f74e0,.55],[orange,0xff9a30,.45],[red,0xd8462c,.4],[white,0xfff1d6,.22],[gold,0xffc04d,.8]];
+for(const [m,c] of floodlit) m.emissive.set(c);
+
 /* ---------- 12×12 棋盤：i 欄、j 列 ---------- */
 const X = i => i-5.5, used = new Set();
 const claim = (i0,j0,w=1,d=1) => { for(let i=i0;i<i0+w;i++) for(let j=j0;j<j0+d;j++) used.add(i+','+j); };
@@ -345,8 +351,8 @@ function sky(){
   const nightDir=new THREE.Vector3(-.4,.8,.45).normalize();
   sun.position.copy(up?dir:nightDir).multiplyScalar(20);
   sun.color.set(0xffffff).lerp(C(0xff9a4d),warm); if(!up) sun.color.set(0x8fa8e0);
-  sun.intensity = up ? (grey?(k==='rain'?.8:1.3):2.4)*Math.max(light,.6) : .45;
-  hemi.intensity = .35 + light*(grey?1.35:1.05) + warm*light*.5;
+  sun.intensity = up ? (grey?(k==='rain'?.8:1.3):2.4)*Math.max(light,.6) : .75;
+  hemi.intensity = .6 + light*(grey?1.1:.8) + warm*light*.5;
   // 天上的太陽與月亮：固定在鏡頭背景方向，依時間由左到右畫弧
   const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0), upv=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,1), back=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,2);
   const place=(obj,f)=>{ obj.position.copy(controls.target).addScaledVector(right,-7+14*f).addScaledVector(upv,(4.6+3.2*Math.sin(Math.PI*f))*Math.min(1,camera.top*.66/7.8)).addScaledVector(back,-14); };
@@ -355,6 +361,7 @@ function sky(){
   sunBall.visible=up&&k!=='rain'; moon.visible=!up&&k!=='rain';
   stars.material.opacity=THREE.MathUtils.smoothstep(1-light,.5,1)*(grey?.25:.9);
   const dark=1-light;
+  for(const [m,,k] of floodlit) m.emissiveIntensity=dark*k;
   winMat.emissiveIntensity=dark*.95; lampMat.emissiveIntensity=dark*2.2;
   cloudMat.color.set(k==='rain'?0x9aa6b4:0xffffff).lerp(C(0x4a5674),dark*.75);
   const n={clear:3,cloudy:9,rain:12}[k]; clouds.forEach((c,i)=>c.visible=i<n);
