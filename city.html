@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="微縮城市">
+<title>微縮城市</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:var(--screen,100%);overflow:hidden;background:#a9cdea}
+body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:#1f324a;-webkit-user-select:none;user-select:none}
+body.night{color:#eef3fb}
+canvas{display:block;position:fixed;left:0;top:0;touch-action:none}
+header{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 18px);text-align:center;pointer-events:none}
+h1{font-size:28px;font-weight:700}
+#info{font-size:16px;margin-top:2px;font-variant-numeric:tabular-nums}
+footer{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);text-align:center}
+.row{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:8px}
+button{font:inherit;font-size:14px;color:inherit;background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:7px 11px;white-space:nowrap}
+button[aria-pressed=true]{background:rgba(255,255,255,.9);color:#1f324a;font-weight:600}
+input[type=range]{flex:1;max-width:320px;height:28px}
+small{display:block;font-size:10px;opacity:.7;margin-top:6px}
+small a{color:inherit}
+.tag{position:fixed;left:0;top:0;font-size:10px;padding:1px 5px;border-radius:99px;background:rgba(255,255,255,.82);color:#1f324a;white-space:nowrap;pointer-events:none;will-change:transform}
+#err{position:fixed;top:45%;left:20px;right:20px;text-align:center}
+/* 嵌入「此刻」時：透明背景，只留 3D 與地名按鈕 */
+html.embed,.embed body{height:100%;background:transparent}
+.embed header,.embed small,.embed #err,.embed footer .row:last-of-type,.embed [data-w]{display:none}
+.embed footer{left:auto;right:10px;bottom:4px}
+.embed button{font-size:12px;padding:4px 10px;color:#1f324a}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header><h1></h1><div id="info">載入中…</div></header>
+<div id="err"></div>
+<footer>
+  <div class="row" id="wx">
+    <button data-w="live" aria-pressed="true">即時天氣</button><button data-w="clear">晴</button><button data-w="cloudy">多雲</button><button data-w="rain">雨</button><button id="names" aria-pressed="true">地名</button>
+  </div>
+  <div class="row"><input id="time" type="range" min="0" max="1439" step="5" aria-label="時間"><button id="now" aria-pressed="true">現在</button><button id="play" aria-pressed="false">快轉</button></div>
+  <small>單指旋轉、雙指縮放 · 天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</small>
+</footer>
+<script type="module" src="engine.js"></script>
+</body>
+</html>

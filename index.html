@@ -84,13 +84,14 @@ const IMAGE_API = 'https://now-city-api.vivkersatin.workers.dev';
 const CITIES = {
   'TW-TPE': {key:'taipei',    name:'台北市', lat:25.0340, lon:121.5645},
   'TW-TXG': {key:'taichung',  name:'台中市', lat:24.1627, lon:120.6406},
-  'TW-KHH': {key:'kaohsiung', name:'高雄市', lat:22.6273, lon:120.3014}
+  'TW-KHH': {key:'kaohsiung', name:'高雄市', lat:22.6273, lon:120.3014},
+  'TW-TNN': {key:'tainan',    name:'臺南市', lat:22.9900, lon:120.2000}
 };
 /* 縣市名稱 → 代碼（定位服務沒給代碼時的備援） */
-const NAMES = {'臺北市':'TW-TPE','台北市':'TW-TPE','台北':'TW-TPE','臺中市':'TW-TXG','台中市':'TW-TXG','台中':'TW-TXG','高雄市':'TW-KHH','高雄':'TW-KHH'};
+const NAMES = {'臺北市':'TW-TPE','台北市':'TW-TPE','台北':'TW-TPE','臺中市':'TW-TXG','台中市':'TW-TXG','台中':'TW-TXG','高雄市':'TW-KHH','高雄':'TW-KHH','臺南市':'TW-TNN','台南市':'TW-TNN','台南':'TW-TNN'};
 /* 台灣 22 縣市（搜尋用，座標為縣市政府附近的概略位置） */
 const TAIWAN = [
-  ['臺北市',25.04,121.56,'TW-TPE'],['新北市',25.01,121.47],['桃園市',24.99,121.30],['臺中市',24.16,120.65,'TW-TXG'],['臺南市',22.99,120.19],['高雄市',22.62,120.31,'TW-KHH'],
+  ['臺北市',25.04,121.56,'TW-TPE'],['新北市',25.01,121.47],['桃園市',24.99,121.30],['臺中市',24.16,120.65,'TW-TXG'],['臺南市',22.99,120.19,'TW-TNN'],['高雄市',22.62,120.31,'TW-KHH'],
   ['基隆市',25.13,121.74],['新竹市',24.81,120.97],['新竹縣',24.83,121.01],['苗栗縣',24.56,120.82],['彰化縣',24.08,120.54],['南投縣',23.90,120.69],['雲林縣',23.71,120.54],
   ['嘉義市',23.48,120.45],['嘉義縣',23.46,120.29],['屏東縣',22.68,120.49],['宜蘭縣',24.73,121.76],['花蓮縣',23.98,121.60],['臺東縣',22.76,121.14],['澎湖縣',23.57,119.58],
   ['金門縣',24.45,118.38],['連江縣',26.16,119.95]
@@ -145,16 +146,18 @@ function paint(){
 
 let artKey = '';
 const made = new Map();  // 本次開啟期間已取得的 AI 圖
-/* 台北改用會動的 3D 版；載入完成前（或載入失敗時）保留靜態圖 */
+/* 有 3D 模型的城市；載入完成前（或載入失敗時）顯示同名靜態圖 */
+const MODELS = new Set(['taipei','taichung','kaohsiung','tainan']);
 let frame = null;
-function use3D(on){
-  if(on && !frame){
-    frame = document.createElement('iframe');
-    frame.src = 'taipei.html?embed=1'; frame.title = '臺北市 3D 微縮城市';
-    $('stage').append(frame);
-  }else if(!on && frame){
+function use3D(key){
+  if(frame && frame.dataset.key!==key){
     frame.remove(); frame = null;
     $('stage').classList.remove('is3d'); document.body.classList.remove('show3d');
+  }
+  if(key && !frame){
+    frame = document.createElement('iframe');
+    frame.dataset.key = key; frame.src = `city.html?c=${key}&embed=1`; frame.title = '3D 微縮城市';
+    $('stage').append(frame);
   }
 }
 addEventListener('message', e=>{
@@ -163,7 +166,8 @@ addEventListener('message', e=>{
   }
 });
 function showImage(src, ai){
-  use3D(src==='img/taipei.webp');
+  const key = src.startsWith('img/') ? src.slice(4,-5) : '';
+  use3D(MODELS.has(key) ? key : null);
   const img = $('city');
   img.classList.toggle('ai', ai);
   if(img.getAttribute('src')!==src) img.src = src;
