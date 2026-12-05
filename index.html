@@ -13,10 +13,10 @@
 <style>
 :root{--top:#b4cadd;--bottom:#dde7ef;--ink:#1f324a}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden}
+html,body{height:var(--screen,100%);overflow:hidden}
 body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:var(--bottom);-webkit-user-select:none;user-select:none}
 #sky{position:fixed;inset:0;background:linear-gradient(var(--top),var(--bottom));transition:background 1s}
-main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;
+main{position:relative;height:var(--screen,100%);display:flex;flex-direction:column;align-items:center;text-align:center;
  padding:calc(env(safe-area-inset-top) + 30px) 16px calc(env(safe-area-inset-bottom) + 10px)}
 header,footer{position:relative;z-index:3;width:100%}
 #date{font-size:17px;font-weight:500}
@@ -36,10 +36,8 @@ button{font:inherit;font-size:15px;flex:none;white-space:nowrap;color:inherit;ba
 [hidden]{display:none!important}
 #credit{font-size:10px;opacity:.7;margin-top:8px}
 #credit a{color:inherit}
-#fx{position:fixed;inset:0;z-index:2;pointer-events:none;width:100%;height:100%}
-/* 從主畫面開啟時，iOS 的 100% 高度可能少算狀態列，改用完整螢幕高度 */
-@media (display-mode:standalone){html,body,main{height:100vh}}
-#city.ai{object-fit:cover;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1;border-radius:28px}
+#fx{position:fixed;top:0;left:0;z-index:2;pointer-events:none;width:100%;height:var(--screen,100%)}
+#city.ai{object-fit:cover;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1;-webkit-mask-image:radial-gradient(circle closest-side,#000 80%,transparent 100%);mask-image:radial-gradient(circle closest-side,#000 80%,transparent 100%)}
 body.night{--ink:#eef3fb}
 @media (prefers-reduced-motion:reduce){#fx{display:none}}
 </style>
@@ -68,6 +66,14 @@ body.night{--ink:#eef3fb}
 </main>
 <script>
 'use strict';
+/* 從 iPhone 主畫面開啟時，CSS 的高度會少算狀態列，改用實際螢幕高度 */
+function fitScreen(){
+  if(!navigator.standalone) return;
+  const portrait = matchMedia('(orientation:portrait)').matches;
+  const h = portrait ? Math.max(screen.width,screen.height) : Math.min(screen.width,screen.height);
+  document.documentElement.style.setProperty('--screen', h+'px');
+}
+fitScreen(); addEventListener('resize',fitScreen);
 /* 部署好 Cloudflare Worker 後填入網址（結尾不加 /）；留空就不生圖 */
 const IMAGE_API = 'https://now-city-api.vivkersatin.workers.dev';
 /* 要新增專屬圖：把圖放進 img/，在這裡加一行 */
@@ -288,7 +294,7 @@ const fx = {kind:'partly', night:false};
 (function(){
   const cv = $('fx'), g = cv.getContext('2d');
   let w,h;
-  const size = ()=>{ const r = devicePixelRatio||1; w=innerWidth; h=innerHeight; cv.width=w*r; cv.height=h*r; g.setTransform(r,0,0,r,0,0); };
+  const size = ()=>{ const r = devicePixelRatio||1; w=cv.clientWidth; h=cv.clientHeight; cv.width=w*r; cv.height=h*r; g.setTransform(r,0,0,r,0,0); };
   addEventListener('resize',size); size();
   const rnd = Math.random;
   const drops = Array.from({length:130},()=>({x:rnd(),y:rnd(),s:.6+rnd()*.7}));
