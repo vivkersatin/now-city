@@ -190,11 +190,11 @@ addEventListener('resize',resize); resize();
 
 /* ---------- 時間與天氣 ---------- */
 let minutes=0, followNow=true, playing=false, mode='live', live=null, rise=6.4*60, set=17.1*60;
-const taipei=()=>{ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value])); return +p.hour*60 + +p.minute; };
+const taipei=()=>{ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:city.tz||'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value])); return +p.hour*60 + +p.minute; };
 const kindOf=c=>c<=1?'clear':(c<=48?'cloudy':'rain');
 async function weather(){
   try{
-    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timezone=Asia%2FTaipei`);
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timezone=${encodeURIComponent(city.tz||'Asia/Taipei')}`);
     if(!r.ok) throw 0; const d=await r.json();
     live={temp:Math.round(d.current.temperature_2m),kind:kindOf(d.current.weather_code)};
     const mm=s=>{ const [h,m]=s.split('T')[1].split(':'); return +h*60 + +m; };
