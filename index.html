@@ -39,6 +39,7 @@ button{font:inherit;font-size:15px;flex:none;white-space:nowrap;color:inherit;ba
 #fx{position:fixed;inset:0;z-index:2;pointer-events:none;width:100%;height:100%}
 /* 從主畫面開啟時，iOS 的 100% 高度可能少算狀態列，改用完整螢幕高度 */
 @media (display-mode:standalone){html,body,main{height:100vh}}
+#city.ai{object-fit:cover;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1;border-radius:28px}
 body.night{--ink:#eef3fb}
 @media (prefers-reduced-motion:reduce){#fx{display:none}}
 </style>
@@ -67,6 +68,8 @@ body.night{--ink:#eef3fb}
 </main>
 <script>
 'use strict';
+/* 部署好 Cloudflare Worker 後填入網址（結尾不加 /）；留空就不生圖 */
+const IMAGE_API = 'https://now-city-api.vivkersatin.workers.dev';
 /* 要新增專屬圖：把圖放進 img/，在這裡加一行 */
 const CITIES = {
   'TW-TPE': {key:'taipei',    name:'台北市', lat:25.0340, lon:121.5645},
@@ -130,10 +133,51 @@ function paint(){
   fx.kind = kind; fx.night = ph==='night';
 }
 
-function setImage(key){
-  const img = $('city'), src = `img/${key}.webp`;
+let artKey = '';
+const made = new Map();  // 本次開啟期間已取得的 AI 圖
+function showImage(src, ai){
+  const img = $('city');
+  img.classList.toggle('ai', ai);
   if(img.getAttribute('src')!==src) img.src = src;
 }
+function setImage(key){ artKey = ''; showImage(`img/${key}.webp`, false); }
+
+async function fetchArt(spec){
+  const q = new URLSearchParams(spec).toString();
+  const found = await getJSON(`${IMAGE_API}/lookup?${q}`);
+  let r;
+  if(found.ready) r = await fetch(IMAGE_API+found.path);
+  else{
+    if(artKey===q) $('note').textContent = '圖像生成中…';
+    r = await fetch(`${IMAGE_API}/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(spec)});
+  }
+  if(!r.ok) throw new Error(r.status);
+  return URL.createObjectURL(await r.blob());
+}
+/* 沒有專屬圖的地點：向 Worker 取圖，沒有就生成 */
+async function art(spec, name){
+  const plain = `「${name}」還沒有專屬圖，先顯示通用城市`;
+  if(!IMAGE_API || !spec){ setImage('generic'); $('note').textContent = plain; return; }
+  const q = new URLSearchParams(spec).toString();
+  artKey = q;
+  if(!made.has(q)){
+    showImage('img/generic.webp', false);
+    $('note').textContent = '圖像載入中…';
+    const job = fetchArt(spec); made.set(q, job);
+    job.catch(()=>made.delete(q));
+  }else $('note').textContent = '圖像載入中…';
+  try{
+    const src = await made.get(q);
+    if(artKey!==q) return;
+    showImage(src, true); $('note').textContent = 'AI 生成示意圖，地標可能不準確';
+  }catch(e){
+    if(artKey!==q) return;
+    showImage('img/generic.webp', false);
+    $('note').textContent = e.message==='429' ? '今天的生圖次數用完了，先顯示通用城市' : '圖像生成失敗，先顯示通用城市';
+  }
+}
+const toTai = t => t.replace(/台/g,'臺');
+const county = names => TAIWAN.find(c=>names.some(n=>toTai(n)===c.name));
 
 async function getJSON(url){
   const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 10000);
@@ -161,8 +205,18 @@ async function loadPlace(lat,lon,id){
     const names = [d.principalSubdivision, d.city, d.locality].filter(Boolean);
     const code = CITIES[d.principalSubdivisionCode] ? d.principalSubdivisionCode : names.map(n=>NAMES[n]).find(Boolean);
     $('place').textContent = [...new Set(names)].join(' ') || '目前位置';
-    setImage(code ? CITIES[code].key : 'generic');
-    $('note').textContent = code ? '' : '這個地區還沒有專屬地標圖，先顯示通用城市';
+    if(code){ setImage(CITIES[code].key); $('note').textContent = ''; return; }
+    const label = $('place').textContent, tw = county(names);
+    let spec = tw ? {tw:tw.name} : null;
+    if(!spec && IMAGE_API && d.countryCode && d.countryCode!=='TW'){
+      try{
+        const en = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+        if(id!==request) return;
+        const name = en.city || en.locality;
+        if(name) spec = {name, lat:lat.toFixed(2), lon:lon.toFixed(2), country:d.countryCode};
+      }catch(e){}
+    }
+    art(spec, label);
   }catch(e){
     if(id!==request) return;
     $('place').textContent = `北緯 ${lat.toFixed(3)} 東經 ${lon.toFixed(3)}`;
@@ -176,8 +230,8 @@ function refresh(){
   if(picked){
     const c = CITIES[picked.code];
     $('place').textContent = picked.name;
-    $('note').textContent = c ? '' : `「${picked.name}」還沒有專屬圖，先顯示通用城市`;
-    setImage(c ? c.key : 'generic'); loadWeather(picked.lat,picked.lon,id); return;
+    if(c){ setImage(c.key); $('note').textContent = ''; }
+    else art(picked.geoId ? {id:picked.geoId} : {tw:picked.name}, picked.name); loadWeather(picked.lat,picked.lon,id); return;
   }
   const fail = msg => {
     if(id!==request) return;
@@ -189,14 +243,14 @@ function refresh(){
   navigator.geolocation.getCurrentPosition(pos=>{
     if(id!==request) return;
     const {latitude:lat, longitude:lon} = pos.coords;
-    here = {lat,lon}; $('note').textContent = '';
+    here = {lat,lon}; if(!artKey) $('note').textContent = '';
     loadPlace(lat,lon,id); loadWeather(lat,lon,id);
   }, err=>fail(err.code===1 ? '定位被拒絕：請到 iPhone 設定開啟 Safari 的定位權限' : '定位失敗，請稍後重新開啟再試'),
   {enableHighAccuracy:false, timeout:15000, maximumAge:60000});
 }
 
 function show(city){
-  picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
+  artKey = ''; picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
   $('weather').textContent = ''; $('results').textContent = ''; $('q').value = '';
   $('q').blur(); scrollTo(0,0);
   tick(); paint(); refresh();
@@ -215,8 +269,7 @@ $('search').onsubmit = async e=>{
   e.preventDefault();
   const id = ++searchId, q = $('q').value.trim();
   if(!q) return message('');
-  const norm = t => t.replace(/台/g,'臺');
-  const local = TAIWAN.filter(c=>c.name.includes(norm(q)));
+  const local = TAIWAN.filter(c=>c.name.includes(toTai(q)));
   if(local.length===1) return show(local[0]);
   if(local.length) return list(local);
   message('搜尋中…');
@@ -224,7 +277,7 @@ $('search').onsubmit = async e=>{
     const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=zh`);
     if(id!==searchId) return;
     if(!d.results) return message('找不到這個城市，可以改用英文名稱試試');
-    list(d.results.map(r=>({name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone})));
+    list(d.results.map(r=>({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone})));
   }catch(err){ if(id===searchId) message('搜尋失敗，請稍後再試'); }
 };
 $('q').addEventListener('input',()=>{ searchId++; message(''); });
