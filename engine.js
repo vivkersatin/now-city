@@ -8,6 +8,7 @@ const city = (await import(`./cities/${key}.js`)).default;
 document.title = '微縮'+city.name; document.querySelector('h1').textContent = city.name;
 const $ = id => document.getElementById(id);
 const embed = new URLSearchParams(location.search).has('embed');
+const still = new URLSearchParams(location.search).has('still');
 document.documentElement.classList.toggle('embed', embed);
 if(navigator.standalone && !embed) document.documentElement.style.setProperty('--screen', Math.max(screen.width,screen.height)+'px');
 
@@ -93,10 +94,11 @@ function boats(row,n=3,scale=1){
 function rail(row,color,elevated=true){
   claim(0,row,12,1);
   const y=elevated?.42:0;
-  box(0,0,X(row),12,.02,.7,green2);
+  const dry=i=>!wet.has(Math.max(0,Math.min(11,Math.round(i)))+','+row);
+  for(let i=0;i<12;i++) dry(i) ? box(X(i),0,X(row),1,.02,.7,green2) : box(X(i),-.1,X(row),.14,.18,.34,stone);
   if(elevated){ for(let i=0;i<12;i++) box(X(i),0,X(row),.12,.42,.12,stone); box(0,.42,X(row),12,.08,.42,stone); }
   for(const s of [-.1,.1]) box(0,y+.08,X(row)+s,12,.02,.025,road_);
-  for(let i=0;i<24;i++) tree(X(i*.48),X(row+.38),.55);
+  for(let i=0;i<24;i++) if(dry(i*.48)) tree(X(i*.48),X(row+.38),.55);
   const train=new THREE.Group(), stripe=M(color);
   for(let k=0;k<4;k++){ part(train,.52,.22,.22,white,k*.56,0,0); part(train,.44,.08,.224,winMat,k*.56,.02,0); part(train,.52,.03,.224,stripe,k*.56,-.07,0); }
   scene.add(train); movers.push(t=>{ train.position.set((t*1.3)%16-9,y+.21,X(row)); train.children.forEach(c=>c.visible=Math.abs(train.position.x+c.position.x)<5.8); });
@@ -112,6 +114,7 @@ function ferris(x,z,y=1.65,r=.9){
 }
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function plane(points,period=34){
+  if(still) return;
   const p=new THREE.Group();
   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.1,.65,4,10).rotateX(Math.PI/2),white); body.castShadow=true; p.add(body);
   part(p,1.05,.025,.2,white,0,0,.03); part(p,.42,.02,.11,white,0,.03,-.38); part(p,.025,.24,.14,red,0,.15,-.38);
@@ -131,11 +134,11 @@ function airport(){   // 右後方 5×3 格
 }
 const flyover=()=>plane([[-8,5,2],[-2,5.6,6],[6,5,4],[8,5.4,-3],[0,6,-7],[-7,5.5,-5]]);
 /* 剩下的格子自動填房子和樹 */
-function fill(tall=()=>false, palette=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9cfbb,0xa9bccb,0xe4d3a1]){
+function fill(tall=()=>false, palette=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9cfbb,0xa9bccb,0xe4d3a1], greenery=.12){
   for(let i=0;i<12;i++) for(let j=0;j<12;j++){
     if(used.has(i+','+j)) continue;
     const x=X(i), z=X(j);
-    if(rnd()<.12){ box(x,0,z,.92,.03,.92,green2); for(let k=0;k<6;k++) tree(x+(rnd()-.5)*.7,z+(rnd()-.5)*.7,.8,.03); continue; }
+    if(rnd()<greenery){ box(x,0,z,.92,.03,.92,green2); for(let k=0;k<6;k++) tree(x+(rnd()-.5)*.7,z+(rnd()-.5)*.7,.8,.03); continue; }
     for(const [a,b] of [[-.23,-.23],[.23,-.23],[-.23,.23],[.23,.23]]){
       if(rnd()<.2){ tree(x+a,z+b,.7); continue; }
       building(x+a,z+b,.34, tall(i,j) ? .35+rnd()*.85 : .22+rnd()*.36, palette[rnd()*palette.length|0]);
@@ -244,6 +247,7 @@ function sky(){
   cloudMat.color.set(k==='rain'?0x9aa6b4:0xffffff).lerp(C(0x4a5674),dark*.75);
   const n={clear:3,cloudy:9,rain:12}[k]; clouds.forEach((c,i)=>c.visible=i<n);
   rain.visible=k==='rain';
+  if(still){ sunBall.visible=moon.visible=false; clouds.forEach(c=>c.visible=false); stars.visible=false; }
   document.body.classList.toggle('night',light<.5);
   info();
 }

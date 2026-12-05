@@ -80,22 +80,22 @@ function fitScreen(){
 fitScreen(); addEventListener('resize',fitScreen);
 /* 部署好 Cloudflare Worker 後填入網址（結尾不加 /）；留空就不生圖 */
 const IMAGE_API = 'https://now-city-api.vivkersatin.workers.dev';
-/* 要新增專屬圖：把圖放進 img/，在這裡加一行 */
-const CITIES = {
-  'TW-TPE': {key:'taipei',    name:'台北市', lat:25.0340, lon:121.5645},
-  'TW-TXG': {key:'taichung',  name:'台中市', lat:24.1627, lon:120.6406},
-  'TW-KHH': {key:'kaohsiung', name:'高雄市', lat:22.6273, lon:120.3014},
-  'TW-TNN': {key:'tainan',    name:'臺南市', lat:22.9900, lon:120.2000}
-};
-/* 縣市名稱 → 代碼（定位服務沒給代碼時的備援） */
-const NAMES = {'臺北市':'TW-TPE','台北市':'TW-TPE','台北':'TW-TPE','臺中市':'TW-TXG','台中市':'TW-TXG','台中':'TW-TXG','高雄市':'TW-KHH','高雄':'TW-KHH','臺南市':'TW-TNN','台南市':'TW-TNN','台南':'TW-TNN'};
-/* 台灣 22 縣市（搜尋用，座標為縣市政府附近的概略位置） */
+/* 台灣 22 縣市：[名稱, 緯度, 經度, ISO 代碼, 檔名]（座標為縣市政府附近的概略位置）
+   檔名對應 cities/檔名.js（3D 模型）與 img/檔名.webp（載入中的靜態圖） */
 const TAIWAN = [
-  ['臺北市',25.04,121.56,'TW-TPE'],['新北市',25.01,121.47],['桃園市',24.99,121.30],['臺中市',24.16,120.65,'TW-TXG'],['臺南市',22.99,120.19,'TW-TNN'],['高雄市',22.62,120.31,'TW-KHH'],
-  ['基隆市',25.13,121.74],['新竹市',24.81,120.97],['新竹縣',24.83,121.01],['苗栗縣',24.56,120.82],['彰化縣',24.08,120.54],['南投縣',23.90,120.69],['雲林縣',23.71,120.54],
-  ['嘉義市',23.48,120.45],['嘉義縣',23.46,120.29],['屏東縣',22.68,120.49],['宜蘭縣',24.73,121.76],['花蓮縣',23.98,121.60],['臺東縣',22.76,121.14],['澎湖縣',23.57,119.58],
-  ['金門縣',24.45,118.38],['連江縣',26.16,119.95]
-].map(([name,lat,lon,code])=>({name,lat,lon,code}));
+  ['臺北市',25.04,121.56,'TW-TPE','taipei'],['新北市',25.01,121.47,'TW-NWT','newtaipei'],['桃園市',24.99,121.30,'TW-TAO','taoyuan'],
+  ['臺中市',24.16,120.65,'TW-TXG','taichung'],['臺南市',22.99,120.19,'TW-TNN','tainan'],['高雄市',22.62,120.31,'TW-KHH','kaohsiung'],
+  ['基隆市',25.13,121.74,'TW-KEE','keelung'],['新竹市',24.81,120.97,'TW-HSZ','hsinchucity'],['新竹縣',24.83,121.01,'TW-HSQ','hsinchu'],
+  ['苗栗縣',24.56,120.82,'TW-MIA','miaoli'],['彰化縣',24.08,120.54,'TW-CHA','changhua'],['南投縣',23.90,120.69,'TW-NAN','nantou'],
+  ['雲林縣',23.71,120.54,'TW-YUN','yunlin'],['嘉義市',23.48,120.45,'TW-CYI','chiayicity'],['嘉義縣',23.46,120.29,'TW-CYQ','chiayi'],
+  ['屏東縣',22.68,120.49,'TW-PIF','pingtung'],['宜蘭縣',24.73,121.76,'TW-ILA','yilan'],['花蓮縣',23.98,121.60,'TW-HUA','hualien'],
+  ['臺東縣',22.76,121.14,'TW-TTT','taitung'],['澎湖縣',23.57,119.58,'TW-PEN','penghu'],['金門縣',24.45,118.38,'TW-KIN','kinmen'],
+  ['連江縣',26.16,119.95,'TW-LIE','lienchiang']
+].map(([name,lat,lon,code,key])=>({name,lat,lon,code,key}));
+const CITIES = Object.fromEntries(TAIWAN.map(c=>[c.code,c]));
+/* 縣市名稱 → 代碼（定位服務沒給代碼時的備援） */
+const NAMES = {'台北':'TW-TPE','台中':'TW-TXG','台南':'TW-TNN','高雄':'TW-KHH'};
+for(const c of TAIWAN) NAMES[c.name] = NAMES[c.name.replace(/臺/g,'台')] = c.code;
 const $ = id => document.getElementById(id);
 let picked = null, timeZone, here = null, weather = null, request = 0, fetchedAt = 0;
 
@@ -147,7 +147,7 @@ function paint(){
 let artKey = '';
 const made = new Map();  // 本次開啟期間已取得的 AI 圖
 /* 有 3D 模型的城市；載入完成前（或載入失敗時）顯示同名靜態圖 */
-const MODELS = new Set(['taipei','taichung','kaohsiung','tainan']);
+const MODELS = new Set(TAIWAN.map(c=>c.key));
 let frame = null;
 function use3D(key){
   if(frame && frame.dataset.key!==key){
