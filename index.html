@@ -39,6 +39,10 @@ button{font:inherit;font-size:15px;flex:none;white-space:nowrap;color:inherit;ba
 #fx{position:fixed;top:0;left:0;z-index:2;pointer-events:none;width:100%;height:var(--screen,100%)}
 #city.ai{object-fit:cover;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1;-webkit-mask-image:radial-gradient(circle closest-side,#000 80%,transparent 100%);mask-image:radial-gradient(circle closest-side,#000 80%,transparent 100%)}
 body.night{--ink:#eef3fb}
+#stage iframe{position:absolute;top:0;bottom:0;left:-16px;width:calc(100% + 32px);height:100%;border:0;opacity:0}
+#stage.is3d iframe{opacity:1}
+#stage.is3d #city{visibility:hidden}
+body.show3d #fx{display:none}
 @media (prefers-reduced-motion:reduce){#fx{display:none}}
 </style>
 </head>
@@ -141,7 +145,25 @@ function paint(){
 
 let artKey = '';
 const made = new Map();  // 本次開啟期間已取得的 AI 圖
+/* 台北改用會動的 3D 版；載入完成前（或載入失敗時）保留靜態圖 */
+let frame = null;
+function use3D(on){
+  if(on && !frame){
+    frame = document.createElement('iframe');
+    frame.src = 'taipei.html?embed=1'; frame.title = '臺北市 3D 微縮城市';
+    $('stage').append(frame);
+  }else if(!on && frame){
+    frame.remove(); frame = null;
+    $('stage').classList.remove('is3d'); document.body.classList.remove('show3d');
+  }
+}
+addEventListener('message', e=>{
+  if(frame && e.source===frame.contentWindow && e.data==='3d-ready'){
+    $('stage').classList.add('is3d'); document.body.classList.add('show3d');
+  }
+});
 function showImage(src, ai){
+  use3D(src==='img/taipei.webp');
   const img = $('city');
   img.classList.toggle('ai', ai);
   if(img.getAttribute('src')!==src) img.src = src;

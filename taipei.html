@@ -25,6 +25,11 @@ small{display:block;font-size:10px;opacity:.7;margin-top:6px}
 small a{color:inherit}
 .tag{position:fixed;left:0;top:0;font-size:10px;padding:1px 5px;border-radius:99px;background:rgba(255,255,255,.82);color:#1f324a;white-space:nowrap;pointer-events:none;will-change:transform}
 #err{position:fixed;top:45%;left:20px;right:20px;text-align:center}
+/* 嵌入「此刻」時：透明背景，只留 3D 與地名按鈕 */
+html.embed,.embed body{height:100%;background:transparent}
+.embed header,.embed small,.embed #err,.embed footer .row:last-of-type,.embed [data-w]{display:none}
+.embed footer{left:auto;right:10px;bottom:4px}
+.embed button{font-size:12px;padding:4px 10px;color:#1f324a}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -44,10 +49,12 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
-if(navigator.standalone) document.documentElement.style.setProperty('--screen', Math.max(screen.width,screen.height)+'px');
+const embed = new URLSearchParams(location.search).has('embed');
+document.documentElement.classList.toggle('embed', embed);
+if(navigator.standalone && !embed) document.documentElement.style.setProperty('--screen', Math.max(screen.width,screen.height)+'px');
 
 let renderer;
-try{ renderer = new THREE.WebGLRenderer({antialias:true}); }
+try{ renderer = new THREE.WebGLRenderer({antialias:true, alpha:embed}); }
 catch(e){ $('err').textContent = '這個裝置無法顯示 3D 畫面'; throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled = true;
@@ -288,8 +295,8 @@ controls.minPolarAngle=.5; controls.maxPolarAngle=1.25;
 let W=0,H=0;
 function resize(){
   W=innerWidth; H=document.documentElement.clientHeight;
-  if(navigator.standalone && H>W) H=Math.max(screen.width,screen.height);
-  const half=Math.max(8.65, 10.4*W/H), v=half*H/W;
+  if(navigator.standalone && !embed && H>W) H=Math.max(screen.width,screen.height);
+  const half=Math.max(8.65, (embed?7.8:10.4)*W/H), v=half*H/W;
   Object.assign(camera,{left:-half,right:half,top:v,bottom:-v}); camera.updateProjectionMatrix(); renderer.setSize(W,H);
 }
 addEventListener('resize',resize); resize();
@@ -331,7 +338,7 @@ function sky(){
   const light=THREE.MathUtils.smoothstep(Math.min(minutes-rise+25,set+25-minutes),0,45);
   const warm=Math.max(0,1-Math.min(Math.abs(minutes-rise),Math.abs(minutes-set))/70);
   const bg=C(0x101c38).lerp(C(grey?(k==='rain'?0x8d9dad:0xb3c1cd):0x9fcbee),light).lerp(C(0xffc796),warm*(grey?.25:.7));
-  scene.background=bg;
+  scene.background=embed?null:bg;
   // 太陽沿弧線東升西落
   const a=Math.PI*THREE.MathUtils.clamp(day,0,1);
   const dir=new THREE.Vector3(Math.cos(a)*.9, Math.max(Math.sin(a),.45), -Math.cos(a)*.35+.35).normalize();
@@ -356,10 +363,12 @@ function sky(){
   info();
 }
 
+if(embed){ press($('names'),false); labels.forEach(l=>l.el.hidden=true); }
 minutes=taipei(); $('time').value=minutes; sky(); weather();
 setInterval(()=>{ if(followNow){ minutes=taipei(); $('time').value=minutes; } info(); },5000);
 setInterval(weather,10*60000);
 
+let ready=false;
 const v=new THREE.Vector3(); let last=performance.now(), T=0;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function placeLabels(){
@@ -382,6 +391,7 @@ renderer.setAnimationLoop(now=>{
   for(const c of clouds){ const u=c.userData; c.position.set(((u.x+T*u.v+9)%18)-9,u.y,u.z); }
   if(rain.visible){ for(let k=0;k<N;k++){ const d=drop[k]; d[1]-=dt*7; if(d[1]<0) d[1]+=6; rp.set([d[0],d[1]+.22,d[2],d[0]+.02,d[1],d[2]],k*6); } rainGeo.attributes.position.needsUpdate=true; }
   renderer.render(scene,camera);
+  if(embed && !ready){ ready=true; parent.postMessage('3d-ready', location.origin); }
   placeLabels();
 });
 </script>
