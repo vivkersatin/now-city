@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="此刻">
+<meta name="theme-color" content="#c6d6e4">
+<link rel="apple-touch-icon" href="img/icon.png">
+<title>此刻</title>
+<style>
+:root{--top:#b4cadd;--bottom:#dde7ef;--ink:#1f324a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:var(--bottom);-webkit-user-select:none;user-select:none}
+#sky{position:fixed;inset:0;background:linear-gradient(var(--top),var(--bottom));transition:background 1s}
+main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;
+ padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 10px)}
+header,footer{position:relative;z-index:3;width:100%}
+#date{font-size:17px;font-weight:500}
+#time{font-size:min(23vw,12vh,104px);font-weight:200;line-height:1.1;font-variant-numeric:tabular-nums}
+#time small{font-size:.32em;margin-left:4px;font-weight:300}
+#place{font-size:24px;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
+#weather{font-size:17px;margin-top:4px;min-height:1.4em}
+#stage{flex:1;min-height:0;width:100%;max-width:640px;position:relative;display:flex;align-items:center;justify-content:center}
+#city{width:112%;max-width:none;height:100%;object-fit:contain;transition:filter 1s,opacity .4s;filter:var(--filter,none)}
+#note{font-size:13px;min-height:1.5em;margin-bottom:6px}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.55);border-radius:99px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1f324a;font-weight:600}
+#credit{font-size:10px;opacity:.7;margin-top:8px}
+#credit a{color:inherit}
+#fx{position:fixed;inset:0;z-index:2;pointer-events:none;width:100%;height:100%}
+body.night{--ink:#eef3fb}
+@media (prefers-reduced-motion:reduce){#fx{display:none}}
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<canvas id="fx"></canvas>
+<main>
+  <header>
+    <div id="date"></div>
+    <div id="time"></div>
+    <div id="place">定位中…</div>
+    <div id="weather"></div>
+  </header>
+  <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
+  <footer>
+    <div id="note"></div>
+    <nav>
+      <button data-city="auto" aria-pressed="true">目前位置</button>
+      <button data-city="taipei" aria-pressed="false">台北</button>
+      <button data-city="taichung" aria-pressed="false">台中</button>
+      <button data-city="kaohsiung" aria-pressed="false">高雄</button>
+    </nav>
+    <div id="credit">天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）· 地名 <a href="https://www.bigdatacloud.com/">BigDataCloud</a></div>
+  </footer>
+</main>
+<script>
+'use strict';
+/* 要新增縣市：把圖放進 img/，在這裡加一行，並在上面加按鈕（按鈕非必要） */
+const CITIES = {
+  'TW-TPE': {key:'taipei',    name:'台北市', lat:25.0340, lon:121.5645},
+  'TW-TXG': {key:'taichung',  name:'台中市', lat:24.1627, lon:120.6406},
+  'TW-KHH': {key:'kaohsiung', name:'高雄市', lat:22.6273, lon:120.3014}
+};
+/* 縣市名稱 → 代碼（定位服務沒給代碼時的備援） */
+const NAMES = {'臺北市':'TW-TPE','台北市':'TW-TPE','台北':'TW-TPE','臺中市':'TW-TXG','台中市':'TW-TXG','台中':'TW-TXG','高雄市':'TW-KHH','高雄':'TW-KHH'};
+const $ = id => document.getElementById(id);
+let mode = 'auto', here = null, weather = null, request = 0, fetchedAt = 0;
+
+function tick(){
+  const now = new Date();
+  $('date').textContent = new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long'}).format(now);
+  const p = n => String(n).padStart(2,'0');
+  $('time').innerHTML = `${p(now.getHours())}:${p(now.getMinutes())}<small>${p(now.getSeconds())}</small>`;
+}
+
+function describe(code){
+  if(code===0) return ['☀️','晴','clear'];
+  if(code<=2) return ['🌤️','多雲時晴','partly'];
+  if(code===3) return ['☁️','陰天','cloudy'];
+  if(code===45||code===48) return ['🌫️','有霧','fog'];
+  if(code>=95) return ['⛈️','雷雨','rain'];
+  if((code>=71&&code<=77)||code===85||code===86) return ['🌨️','下雪','snow'];
+  if(code>=51) return ['🌧️','下雨','rain'];
+  return ['☁️','多雲','cloudy'];
+}
+
+/* 依當地日出日落決定天色 */
+function phase(){
+  const now = Date.now(), H = 3600e3;
+  let rise, set;
+  if(weather && weather.rise){ rise = weather.rise; set = weather.set; }
+  else { const d = new Date(); rise = new Date(d).setHours(6,0,0,0); set = new Date(d).setHours(17,30,0,0); }
+  if(Math.abs(now-rise) < .6*H) return 'dawn';
+  if(Math.abs(now-set) < .6*H) return 'dusk';
+  return (now>rise && now<set) ? 'day' : 'night';
+}
+function paint(){
+  const ph = phase(), kind = weather ? describe(weather.code)[2] : 'partly';
+  const grey = ['cloudy','rain','fog','snow'].includes(kind);
+  const sky = {
+    day:  grey?['#a9b7c4','#d3dbe2']:['#9fc6e8','#e2eef6'],
+    dawn: grey?['#b3aebb','#ded5d3']:['#c3b4d6','#ffdcc2'],
+    dusk: grey?['#9d97a8','#d6c4bd']:['#8d86b8','#ffc59a'],
+    night:grey?['#1d2430','#3a4554']:['#0f1b36','#33476b']
+  }[ph];
+  const filter = {day:grey?'saturate(.82) brightness(.97)':'none', dawn:'sepia(.18) brightness(.98)',
+    dusk:'sepia(.32) saturate(1.2) brightness(.9)', night:'brightness(.68) saturate(.85) hue-rotate(8deg)'}[ph];
+  const s = document.documentElement.style;
+  s.setProperty('--top',sky[0]); s.setProperty('--bottom',sky[1]); s.setProperty('--filter',filter);
+  document.body.classList.toggle('night', ph==='night');
+  fx.kind = kind; fx.night = ph==='night';
+}
+
+function setImage(key){
+  const img = $('city'), src = `img/${key}.webp`;
+  if(img.getAttribute('src')!==src) img.src = src;
+}
+
+async function getJSON(url){
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 10000);
+  try{ const r = await fetch(url,{signal:ctl.signal}); if(!r.ok) throw new Error(r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function loadWeather(lat,lon,id){
+  try{
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`);
+    if(id!==request) return;
+    weather = {code:d.current.weather_code, temp:d.current.temperature_2m, rise:d.daily.sunrise[0]*1000, set:d.daily.sunset[0]*1000};
+    const [icon,text] = describe(weather.code);
+    $('weather').textContent = `${icon} ${text} ${Math.round(weather.temp)}°C`;
+  }catch(e){
+    if(id!==request) return;
+    weather = null; $('weather').textContent = '天氣暫時無法取得';
+  }
+  paint();
+}
+async function loadPlace(lat,lon,id){
+  try{
+    const d = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=default`);
+    if(id!==request) return;
+    const names = [d.principalSubdivision, d.city, d.locality].filter(Boolean);
+    const code = CITIES[d.principalSubdivisionCode] ? d.principalSubdivisionCode : names.map(n=>NAMES[n]).find(Boolean);
+    $('place').textContent = [...new Set(names)].join(' ') || '目前位置';
+    setImage(code ? CITIES[code].key : 'generic');
+    $('note').textContent = code ? '' : '這個地區還沒有專屬地標圖，先顯示通用城市';
+  }catch(e){
+    if(id!==request) return;
+    $('place').textContent = `北緯 ${lat.toFixed(3)} 東經 ${lon.toFixed(3)}`;
+    setImage('generic'); $('note').textContent = '地名查詢失敗，點「目前位置」再試一次';
+  }
+}
+
+function refresh(){
+  const id = ++request; fetchedAt = Date.now();
+  if(mode!=='auto'){
+    const c = Object.values(CITIES).find(c=>c.key===mode);
+    $('place').textContent = c.name; $('note').textContent = '預覽模式';
+    setImage(c.key); loadWeather(c.lat,c.lon,id); return;
+  }
+  const fail = msg => {
+    if(id!==request) return;
+    here = null; weather = null; $('place').textContent = '無法取得位置';
+    $('weather').textContent = ''; $('note').textContent = msg; setImage('generic'); paint();
+  };
+  if(!navigator.geolocation) return fail('這個瀏覽器不支援定位');
+  if(!here){ $('place').textContent = '定位中…'; $('note').textContent = '請允許取得位置'; $('weather').textContent=''; }
+  navigator.geolocation.getCurrentPosition(pos=>{
+    if(id!==request) return;
+    const {latitude:lat, longitude:lon} = pos.coords;
+    here = {lat,lon}; $('note').textContent = '';
+    loadPlace(lat,lon,id); loadWeather(lat,lon,id);
+  }, err=>fail(err.code===1 ? '定位被拒絕：請到 iPhone 設定開啟 Safari 的定位權限' : '定位失敗，點「目前位置」再試一次'),
+  {enableHighAccuracy:false, timeout:15000, maximumAge:60000});
+}
+
+function select(m){
+  mode = m; weather = null; here = null; $('weather').textContent = '';
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.city===m));
+  paint(); refresh();
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>select(b.dataset.city));
+
+/* 天氣特效：雲、雨、雪、霧、星星 */
+const fx = {kind:'partly', night:false};
+(function(){
+  const cv = $('fx'), g = cv.getContext('2d');
+  let w,h;
+  const size = ()=>{ const r = devicePixelRatio||1; w=innerWidth; h=innerHeight; cv.width=w*r; cv.height=h*r; g.setTransform(r,0,0,r,0,0); };
+  addEventListener('resize',size); size();
+  const rnd = Math.random;
+  const drops = Array.from({length:130},()=>({x:rnd(),y:rnd(),s:.6+rnd()*.7}));
+  const clouds = Array.from({length:7},(_,i)=>({x:rnd(),y:.27+rnd()*.28,r:32+rnd()*34,s:.004+rnd()*.007}));
+  const stars = Array.from({length:40},()=>({x:rnd(),y:rnd()*.35,p:rnd()*6}));
+  function puff(x,y,r,a){
+    for(const [dx,dy,k] of [[0,0,1],[-.9,.18,.7],[.95,.15,.75],[.3,-.35,.7]]){
+      const cx=x+dx*r, cy=y+dy*r, rr=r*k, gr=g.createRadialGradient(cx,cy,0,cx,cy,rr);
+      const c = fx.night?'150,165,190':'255,255,255';
+      gr.addColorStop(0,`rgba(${c},${a})`); gr.addColorStop(1,`rgba(${c},0)`);
+      g.fillStyle=gr; g.beginPath(); g.arc(cx,cy,rr,0,7); g.fill();
+    }
+  }
+  let last=0;
+  function frame(t){
+    requestAnimationFrame(frame);
+    if(t-last<33) return;
+    const dt=Math.min((t-last)/1000,.1); last=t;
+    g.clearRect(0,0,w,h);
+    const k=fx.kind;
+    if(fx.night && (k==='clear'||k==='partly')) for(const s of stars){
+      g.fillStyle=`rgba(255,255,255,${.35+.3*Math.sin(t/900+s.p)})`; g.fillRect(s.x*w,s.y*h,2,2);
+    }
+    const n={clear:0,partly:3,cloudy:7,rain:6,snow:5,fog:7}[k];
+    for(const c of clouds.slice(0,n)){
+      c.x+=c.s*dt*2; if(c.x>1.3) c.x=-.3;
+      puff(c.x*w,c.y*h,c.r*(k==='fog'?2:1),k==='fog'?.28:.2);
+    }
+    if(k==='rain'){
+      g.strokeStyle=fx.night?'rgba(180,205,240,.5)':'rgba(70,105,150,.45)'; g.lineWidth=1.2; g.beginPath();
+      for(const d of drops){ d.y+=d.s*dt*1.1; if(d.y>1){d.y=-.05;d.x=rnd();} const x=d.x*w,y=d.y*h; g.moveTo(x,y); g.lineTo(x-3,y+14*d.s); }
+      g.stroke();
+    }
+    if(k==='snow'){
+      g.fillStyle='rgba(255,255,255,.9)';
+      for(const d of drops){ d.y+=d.s*dt*.12; if(d.y>1){d.y=0;d.x=rnd();} g.beginPath(); g.arc(d.x*w+Math.sin(t/700+d.s*9)*8,d.y*h,2*d.s,0,7); g.fill(); }
+    }
+  }
+  requestAnimationFrame(frame);
+})();
+
+tick(); setInterval(tick,250);
+setInterval(paint,60000);
+setInterval(()=>{ if(!document.hidden) refresh(); }, 10*60000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && Date.now()-fetchedAt>2*60000) refresh(); });
+paint(); refresh();
+</script>
+</body>
+</html>
