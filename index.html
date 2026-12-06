@@ -225,6 +225,19 @@ async function showCounty(c){
     use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name:c.name})));
   }catch(e){ if(artKey===id) showImage(`img/${c.key}.webp`, false); }
 }
+/* 熱門景點：Worker 準備好的 24×24 地形，取不到就顯示通用圖 */
+async function showPoi(p){
+  const id = 'poi:'+p.poi; artKey = id;
+  const q = 'poi='+p.poi, same = frame && frame.dataset.key==='auto:'+q;
+  if(!same){ setImage('generic'); artKey = id; $('note').textContent = '3D 景點組裝中…'; }
+  if(!specs.has(q)){ const job = fetchSpec({poi:p.poi}); specs.set(q, job); job.catch(()=>specs.delete(q)); }
+  try{
+    const d = await specs.get(q);
+    if(artKey!==id) return;
+    use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name:p.name})));
+    $('note').textContent = '';
+  }catch(e){ if(artKey===id){ setImage('generic'); artKey = id; $('note').textContent = `「${p.name}」暫時無法組裝 3D，請稍後再試`; } }
+}
 /* 沒有 3D 的地點：向 Worker 取圖，沒有就生成 */
 async function art(spec, name){
   const plain = `「${name}」還沒有專屬圖，先顯示通用城市`;
@@ -302,6 +315,7 @@ function refresh(){
     const c = CITIES[picked.code];
     $('place').textContent = picked.name;
     if(c){ showCounty(c); }
+    else if(IMAGE_API && picked.poi) showPoi(picked);
     else if(IMAGE_API && picked.geoId) model({id:picked.geoId}, picked.name);
     else art({tw:picked.name}, picked.name);
     loadWeather(picked.lat,picked.lon,id); return;
@@ -343,6 +357,8 @@ const ALIAS = Object.fromEntries(`
 愛丁堡:Edinburgh:GB 曼徹斯特:Manchester:GB 都柏林:Dublin:IE 哥本哈根:Copenhagen:DK 斯德哥爾摩:Stockholm:SE 奧斯陸:Oslo:NO 赫爾辛基:Helsinki:FI 華沙:Warsaw:PL 布達佩斯:Budapest:HU 日內瓦:Geneva:CH 漢堡:Hamburg:DE 聖彼得堡:Saint+Petersburg:RU 開普敦:Cape+Town:ZA 耶路撒冷:Jerusalem:IL 德黑蘭:Tehran:IR 多哈:Doha:QA 阿布達比:Abu+Dhabi:AE
 馬德里:Madrid:ES 巴塞隆納:Barcelona:ES 里斯本:Lisbon:PT 雅典:Athens:GR 伊斯坦堡:Istanbul:TR 莫斯科:Moscow:RU 杜拜:Dubai:AE 開羅:Cairo:EG
 `.trim().split(/\s+/).map(t=>{ const [zh,en,cc]=t.split(':'); return [zh,{en:en.replace(/\+/g,' '),cc}]; }));
+/* 熱門景點：座標固定，3D 由 Worker 抓地形 */
+const POIS = [{"id": "fuji", "name": "富士山", "names": ["富士山", "冨士山", "富士", "mount fuji", "fuji"], "lat": 35.3606, "lon": 138.7274, "tz": "Asia/Tokyo", "where": "日本"}, {"id": "alishan", "name": "阿里山", "names": ["阿里山", "alishan"], "lat": 23.51, "lon": 120.803, "tz": "Asia/Taipei", "where": "臺灣嘉義縣"}, {"id": "yushan", "name": "玉山", "names": ["玉山", "yushan", "玉山主峰"], "lat": 23.47, "lon": 120.957, "tz": "Asia/Taipei", "where": "臺灣南投縣"}, {"id": "sunmoon", "name": "日月潭", "names": ["日月潭", "sun moon lake"], "lat": 23.857, "lon": 120.915, "tz": "Asia/Taipei", "where": "臺灣南投縣"}, {"id": "taroko", "name": "太魯閣", "names": ["太魯閣", "太魯閣國家公園", "taroko"], "lat": 24.1632, "lon": 121.6048, "tz": "Asia/Taipei", "where": "臺灣花蓮縣"}, {"id": "kenting", "name": "墾丁", "names": ["墾丁", "墾丁國家公園", "kenting"], "lat": 21.944, "lon": 120.797, "tz": "Asia/Taipei", "where": "臺灣屏東縣"}, {"id": "jiufen", "name": "九份", "names": ["九份", "jiufen", "金瓜石"], "lat": 25.109, "lon": 121.844, "tz": "Asia/Taipei", "where": "臺灣新北市"}, {"id": "hehuan", "name": "合歡山", "names": ["合歡山", "清境", "清境農場", "hehuan"], "lat": 24.14, "lon": 121.274, "tz": "Asia/Taipei", "where": "臺灣南投縣"}, {"id": "kiyomizu", "name": "清水寺", "names": ["清水寺", "京都清水寺", "kiyomizu", "伏見稻荷", "金閣寺"], "lat": 34.9949, "lon": 135.785, "tz": "Asia/Tokyo", "where": "日本京都"}, {"id": "angkor", "name": "吳哥窟", "names": ["吳哥窟", "angkor", "angkor wat"], "lat": 13.4125, "lon": 103.867, "tz": "Asia/Phnom_Penh", "where": "柬埔寨"}, {"id": "machu", "name": "馬丘比丘", "names": ["馬丘比丘", "machu picchu"], "lat": -13.1631, "lon": -72.545, "tz": "America/Lima", "where": "秘魯"}, {"id": "giza", "name": "金字塔", "names": ["金字塔", "吉薩", "吉薩金字塔", "giza", "pyramids"], "lat": 29.9792, "lon": 31.1342, "tz": "Africa/Cairo", "where": "埃及"}, {"id": "canyon", "name": "大峽谷", "names": ["大峽谷", "科羅拉多大峽谷", "grand canyon"], "lat": 36.057, "lon": -112.139, "tz": "America/Phoenix", "where": "美國亞利桑那州"}, {"id": "yosemite", "name": "優勝美地", "names": ["優勝美地", "yosemite"], "lat": 37.7456, "lon": -119.5936, "tz": "America/Los_Angeles", "where": "美國加州"}, {"id": "everest", "name": "聖母峰", "names": ["聖母峰", "珠穆朗瑪峰", "珠峰", "everest", "mount everest"], "lat": 27.9881, "lon": 86.925, "tz": "Asia/Kathmandu", "where": "尼泊爾"}, {"id": "jungfrau", "name": "少女峰", "names": ["少女峰", "jungfrau", "因特拉肯"], "lat": 46.537, "lon": 7.962, "tz": "Europe/Zurich", "where": "瑞士"}, {"id": "matterhorn", "name": "馬特洪峰", "names": ["馬特洪峰", "matterhorn", "策馬特"], "lat": 45.9766, "lon": 7.6585, "tz": "Europe/Zurich", "where": "瑞士"}, {"id": "montblanc", "name": "白朗峰", "names": ["白朗峰", "勃朗峰", "mont blanc", "夏慕尼"], "lat": 45.8326, "lon": 6.8652, "tz": "Europe/Paris", "where": "法國"}, {"id": "kilimanjaro", "name": "吉力馬札羅山", "names": ["吉力馬札羅山", "吉力馬札羅", "kilimanjaro"], "lat": -3.0674, "lon": 37.3556, "tz": "Africa/Dar_es_Salaam", "where": "坦尚尼亞"}, {"id": "taj", "name": "泰姬瑪哈陵", "names": ["泰姬瑪哈陵", "泰姬陵", "taj mahal"], "lat": 27.1751, "lon": 78.0421, "tz": "Asia/Kolkata", "where": "印度"}, {"id": "greatwall", "name": "長城", "names": ["長城", "八達嶺長城", "八達嶺", "great wall"], "lat": 40.3598, "lon": 116.02, "tz": "Asia/Shanghai", "where": "中國北京"}, {"id": "zhangjiajie", "name": "張家界", "names": ["張家界", "武陵源", "zhangjiajie", "阿凡達山"], "lat": 29.325, "lon": 110.435, "tz": "Asia/Shanghai", "where": "中國湖南"}, {"id": "guilin", "name": "桂林山水", "names": ["桂林山水", "陽朔", "漓江", "象鼻山", "guilin", "yangshuo"], "lat": 24.9, "lon": 110.45, "tz": "Asia/Shanghai", "where": "中國廣西"}, {"id": "santorini", "name": "聖托里尼", "names": ["聖托里尼", "聖托里尼島", "santorini"], "lat": 36.4618, "lon": 25.3753, "tz": "Europe/Athens", "where": "希臘"}, {"id": "stonehenge", "name": "巨石陣", "names": ["巨石陣", "stonehenge"], "lat": 51.1789, "lon": -1.8262, "tz": "Europe/London", "where": "英國"}, {"id": "neuschwanstein", "name": "新天鵝堡", "names": ["新天鵝堡", "neuschwanstein", "天鵝堡"], "lat": 47.5576, "lon": 10.7498, "tz": "Europe/Berlin", "where": "德國"}, {"id": "diamondhead", "name": "鑽石頭山", "names": ["鑽石頭山", "威基基", "waikiki", "夏威夷", "diamond head"], "lat": 21.262, "lon": -157.806, "tz": "Pacific/Honolulu", "where": "美國夏威夷"}, {"id": "uluru", "name": "烏魯魯", "names": ["烏魯魯", "艾爾斯岩", "uluru", "ayers rock"], "lat": -25.3444, "lon": 131.0369, "tz": "Australia/Darwin", "where": "澳洲"}, {"id": "okinawa", "name": "美麗海水族館", "names": ["美麗海水族館", "沖繩美麗海", "古宇利島", "churaumi"], "lat": 26.694, "lon": 127.878, "tz": "Asia/Tokyo", "where": "日本沖繩"}];
 const geocode = async name => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=zh`)).results || [];
 const toCity = r => ({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone});
 const people = r => r.population || 0;
@@ -362,6 +378,11 @@ $('search').onsubmit = async e=>{
   const local = TAIWAN.filter(c=>c.name.includes(toTai(q)));
   if(local.length===1) return show(local[0]);
   if(local.length) return list(local);
+  const ql = q.toLowerCase().replace(/臺/g,'台'), spots = POIS.filter(p=>p.names.some(n=>{ n=n.toLowerCase(); return n===ql || (ql.length>=2 && n.includes(ql)); }));
+  if(spots.length){
+    const toSpot = p=>({poi:p.id, name:p.name, label:`${p.name}・${p.where}`, lat:p.lat, lon:p.lon, timeZone:p.tz});
+    return spots.length===1 ? show(toSpot(spots[0])) : list(spots.map(toSpot));
+  }
   message('搜尋中…');
   try{
     const zh = q.replace(/臺/g,'台').replace(/市$/,'');
