@@ -43,13 +43,13 @@ export function buildTerrain(E, spec, makeParts){
   for(const it of spec.items){
     if(!Number.isFinite(it.lat)||!Number.isFinite(it.lon)) continue;
     let x=wx(it.lon), z=wz(it.lat); if(Math.abs(x)>5.7||Math.abs(z)>5.7) continue;
-    for(let n=0;n<6;n++){ const near=marks.find(m=>Math.hypot(m.x-x,m.z-z)<.95); if(!near) break;
-      const dx=x-near.x||.3, dz=z-near.z||.3, d=Math.hypot(dx,dz); x=near.x+dx/d*1.0; z=near.z+dz/d*1.0; }
+    for(let n=0;n<6;n++){ const near=marks.find(m=>Math.hypot(m.x-x,m.z-z)<1.5); if(!near) break;
+      const dx=x-near.x||.3, dz=z-near.z||.3, d=Math.hypot(dx,dz); x=near.x+dx/d*1.6; z=near.z+dz/d*1.6; }
     marks.push({it,x:Math.max(-5.5,Math.min(5.5,x)),z:Math.max(-5.5,Math.min(5.5,z))});
   }
   const pk=n=>PARTS[n]||{};
   for(const m of marks){ const p=pk(m.it.type); const w=(p.size||[2,2])[0];
-    m.k=p.tall>=2?.85:w>=3?.55:.7; m.r=m.it.type==='park'?1.15:Math.max(.7,w*.35*m.k+.35); m.y=(p.y||2)*m.k+.2; }
+    m.k=p.tall>=2?.68:w>=3?.55:.7; m.r=m.it.type==='park'?1.15:Math.max(.7,w*.35*m.k+.35); m.y=(p.y||2)*m.k+.2; }
   const parks=marks.filter(m=>m.it.type==='park');
   const solid=marks.filter(m=>m.it.type!=='park'&&!pk(m.it.type).span);
   const spans=marks.filter(m=>pk(m.it.type).span);
@@ -60,7 +60,7 @@ export function buildTerrain(E, spec, makeParts){
   for(let j=0;j<N;j++) for(let i=0;i<N;i++){
     const x=-6+(i+.5)*cell, z=-6+(j+.5)*cell;
     if(H[id(i,j)]<=.5) continue;
-    const shore=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>isWater(i+a,j+b)) && H[id(i,j)]<12;
+    const shore=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>isWater(i+a,j+b)) && H[id(i,j)]<4;
     const y=shore?.06:ground(H[id(i,j)]);
     const park=parks.some(m=>Math.hypot(x-m.x,z-m.z)<m.r);
     box(x,-.1,z,cell*.995,y+.1,cell*.995,shore?sand:park?green:pave);
