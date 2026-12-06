@@ -22,21 +22,24 @@ async function elevations(){
   const pts=[]; for(let j=0;j<N;j++) for(let i=0;i<N;i++) pts.push([latOf(j),lonOf(i)]);
   const key=`dem-sydney-${N}`;
   try{ const old=JSON.parse(localStorage.getItem(key)); if(old?.length===pts.length) return {h:old,real:true}; }catch(e){}
+  // 一批 100 點；抓到多少存多少，被限流時下次從中斷處接著抓
+  const partKey=key+'-part';
+  let h=[]; try{ h=JSON.parse(localStorage.getItem(partKey))||[]; }catch(e){}
   try{
-    const h=[];
-    for(let k=0;k<pts.length;k+=100){ const part=pts.slice(k,k+100);
+    while(h.length<pts.length){ const part=pts.slice(h.length,h.length+100);
       const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${part.map(p=>p[0].toFixed(5))}&longitude=${part.map(p=>p[1].toFixed(5))}`,{signal:AbortSignal.timeout(12000)});
-      if(!r.ok) throw 0; const d=await r.json(); if(d.elevation?.length!==part.length) throw 0; h.push(...d.elevation); }
-    try{ localStorage.setItem(key,JSON.stringify(h)); }catch(e){}
+      if(!r.ok) throw 0; const d=await r.json(); if(d.elevation?.length!==part.length) throw 0; h.push(...d.elevation);
+      try{ localStorage.setItem(partKey,JSON.stringify(h)); }catch(e){} }
+    try{ localStorage.setItem(key,JSON.stringify(h)); localStorage.removeItem(partKey); }catch(e){}
     return {h,real:true};
-  }catch(e){ return {h:pts.map(p=>approx(...p)),real:false}; }
+  }catch(e){ return {h:pts.map(p=>approx(...p)),real:false,got:h.length,total:pts.length}; }
 }
-const {h:H, real} = await elevations();
+const {h:H, real, got, total} = await elevations();
 
 /* 公園範圍（手繪近似）：皇家植物園、海德公園 */
 const PARKS = [[[-33.857,151.2150],[-33.862,151.2125],[-33.870,151.2135],[-33.870,151.2180],[-33.860,151.2205]], [[-33.8705,151.2095],[-33.8765,151.2095],[-33.8765,151.2125],[-33.8705,151.2125]]];
 
-export default { name:`雪梨 ${N}×${N}・${real?'實測高度':'示意地形'}`, lat:-33.8688, lon:151.2093, tz:'Australia/Sydney', build(E){
+export default { name:`雪梨 ${N}×${N}・${real?'實測高度':`示意地形（已抓 ${got}/${total}）`}`, lat:-33.8688, lon:151.2093, tz:'Australia/Sydney', build(E){
   const {THREE,M,box,sea,label,rnd,tree,building,movers,flyover,ferris,winMat,pave,green,green2,stone,white}=E;
   const cell=12/N, rock=M(0xb8a888);
   const off={x:0,y:0,z:0,k:1};   // 讓零件可以縮小並放在地形上
