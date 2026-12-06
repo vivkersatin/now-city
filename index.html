@@ -216,10 +216,11 @@ async function model(params, name){
   $('note').textContent = d.curated ? '' : 'AI 挑選地標、自動組裝，內容可能有誤';
 }
 /* 台灣縣市：優先用 Worker 準備的 24×24 地形版；取不到就退回手工 12×12 模型 */
+const HAND = new Set(['taipei','taichung','kaohsiung','tainan']);
 async function showCounty(c){
   const id = 'tw:'+c.key; artKey = id;
   $('note').textContent = '';
-  if(!IMAGE_API){ showImage(`img/${c.key}.webp`, false); return; }
+  if(!IMAGE_API || HAND.has(c.key)){ showImage(`img/${c.key}.webp`, false); return; }   // 四大都市沿用手工模型
   const q = 'tw='+c.name, same = frame && frame.dataset.key==='auto:'+q;
   if(!same) showImage(`img/${c.key}.webp`, false, true);   // 先放靜態圖，不先載入舊模型
   if(!specs.has(q)){ const job = fetchSpec({tw:c.name}); specs.set(q, job); job.catch(()=>specs.delete(q)); }
