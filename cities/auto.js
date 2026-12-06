@@ -2,6 +2,7 @@
    spec = { name, lat, lon, tz, water:水域佔幾列(0–5), density:'high'|'low',
             items:[{type, label, color?}] }                                  */
 import kit from './kit.js';
+import {validTerrain, buildTerrain} from './terrain.js';
 
 export function makeParts(E){
     const {THREE,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,building,mountain,sea,movers,flood,road,crossRoad,cars,boats,ferris,flyover,fill,winMat,white,stone,green,green2,road_,steel,gold}=E;
@@ -101,6 +102,7 @@ export function makeParts(E){
 
 export default function auto(spec){
   return { name:spec.name, lat:spec.lat, lon:spec.lon, tz:spec.tz, build(E){
+    if(validTerrain(spec)) return buildTerrain(E, spec, makeParts);   // 有實測高度就走 24×24 地形版；沒有則用平面版
     const {X,claim,used,label,rnd,building,sea,road,crossRoad,cars,boats,flyover,fill,green,stone}=E;
     const {plot}=kit(E), PARTS=makeParts(E), col=PARTS.col;
 

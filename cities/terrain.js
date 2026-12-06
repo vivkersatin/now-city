@@ -1,0 +1,112 @@
+/* 24×24 實測地形：範圍、高度、地標座標都來自 spec.terrain / spec.items（由 Worker 準備） */
+export function validTerrain(spec){
+  const t=spec.terrain;
+  return !!(t && t.n===24 && Array.isArray(t.h) && t.h.length===576 && t.h.every(Number.isFinite) && [t.south,t.north,t.west,t.east].every(Number.isFinite)
+    && spec.items.filter(i=>Number.isFinite(i.lat)&&Number.isFinite(i.lon)).length>=3);
+}
+
+export function buildTerrain(E, spec, makeParts){
+  const {THREE,M,box,sea,label,rnd,tree,building,movers,flyover,ferris,winMat,green,stone,white}=E;
+  const T=spec.terrain, N=T.n, H=T.h.slice(), cell=12/N;
+  const wx=lon=>(T.east-lon)/(T.east-T.west)*12-6, wz=lat=>(lat-T.south)/(T.north-T.south)*12-6;
+  const rock=M(0xb8a888), sand=M(0xe3cf9a), pave=E.pave;
+  const id=(i,j)=>j*N+i, isWater=(i,j)=>i<0||j<0||i>=N||j>=N||H[id(i,j)]<=.5;
+
+  /* 清掉過小的碎島（不貼邊、相連少於 14 格） */
+  { const seen=new Set();
+    for(let j=0;j<N;j++) for(let i=0;i<N;i++){ if(H[id(i,j)]<=.5||seen.has(id(i,j))) continue;
+      const comp=[], st=[[i,j]]; seen.add(id(i,j));
+      while(st.length){ const [a,b]=st.pop(); comp.push(id(a,b)); for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){ const x=a+da,y=b+db;
+        if(x<0||y<0||x>=N||y>=N||seen.has(id(x,y))||H[id(x,y)]<=.5) continue; seen.add(id(x,y)); st.push([x,y]); } }
+      if(comp.length<14 && !comp.some(k=>k%N===0||k%N===N-1||k<N||k>=N*(N-1))) comp.forEach(k=>H[k]=0); } }
+
+  /* 讓零件可以縮小、旋轉並貼在地形上 */
+  const off={x:0,y:0,z:0,k:1,rot:0};
+  const put=(g,m,x,y,z,...r)=>{
+    if(off.k!==1) g.scale(off.k,off.k,off.k);
+    let px=off.x+(x-off.x)*off.k, pz=off.z+(z-off.z)*off.k;
+    if(off.rot){ g.rotateY(off.rot); const dx=px-off.x, dz=pz-off.z, c=Math.cos(off.rot), s=Math.sin(off.rot); px=off.x+dx*c+dz*s; pz=off.z-dx*s+dz*c; }
+    E.put(g,m,px,off.y+y*off.k,pz,...r); };
+  const E2={...E, put,
+    box:(x,y,z,w,h,d,m,ry=0)=>put(new THREE.BoxGeometry(w,h,d),m,x,y+h/2,z,ry),
+    cyl:(x,y,z,rt,rb,h,m,n=16,ry=0)=>put(new THREE.CylinderGeometry(rt,rb,h,n),m,x,y+h/2,z,ry),
+    ball:(x,y,z,r,m)=>put(new THREE.IcosahedronGeometry(r,1),m,x,y,z) };
+  const PARTS=makeParts(E2);
+
+  sea(0,0,12,12);
+  const ground=h=>h<=.5?null:.06+Math.min(.3,h/260);
+  const cellOf=(x,z)=>[Math.max(0,Math.min(N-1,Math.floor((x+6)/cell))),Math.max(0,Math.min(N-1,Math.floor((z+6)/cell)))];
+  const heightAt=(x,z)=>{ const [i,j]=cellOf(x,z); return ground(H[id(i,j)]); };
+
+  /* 地標：只用有座標的；過近的互相推開，超出範圍的略過 */
+  const marks=[];
+  for(const it of spec.items){
+    if(!Number.isFinite(it.lat)||!Number.isFinite(it.lon)) continue;
+    let x=wx(it.lon), z=wz(it.lat); if(Math.abs(x)>5.7||Math.abs(z)>5.7) continue;
+    for(let n=0;n<6;n++){ const near=marks.find(m=>Math.hypot(m.x-x,m.z-z)<.95); if(!near) break;
+      const dx=x-near.x||.3, dz=z-near.z||.3, d=Math.hypot(dx,dz); x=near.x+dx/d*1.0; z=near.z+dz/d*1.0; }
+    marks.push({it,x:Math.max(-5.5,Math.min(5.5,x)),z:Math.max(-5.5,Math.min(5.5,z))});
+  }
+  const pk=n=>PARTS[n]||{};
+  for(const m of marks){ const p=pk(m.it.type); const w=(p.size||[2,2])[0];
+    m.k=p.tall>=2?.85:w>=3?.55:.7; m.r=m.it.type==='park'?1.15:Math.max(.7,w*.35*m.k+.35); m.y=(p.y||2)*m.k+.2; }
+  const parks=marks.filter(m=>m.it.type==='park');
+  const solid=marks.filter(m=>m.it.type!=='park'&&!pk(m.it.type).span);
+  const spans=marks.filter(m=>pk(m.it.type).span);
+
+  /* 市區密度：離地標重心近的格子蓋高樓 */
+  const cx=marks.reduce((a,m)=>a+m.x,0)/Math.max(1,marks.length), cz=marks.reduce((a,m)=>a+m.z,0)/Math.max(1,marks.length), dense=spec.density==='high';
+
+  for(let j=0;j<N;j++) for(let i=0;i<N;i++){
+    const x=-6+(i+.5)*cell, z=-6+(j+.5)*cell;
+    if(H[id(i,j)]<=.5) continue;
+    const shore=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>isWater(i+a,j+b)) && H[id(i,j)]<12;
+    const y=shore?.06:ground(H[id(i,j)]);
+    const park=parks.some(m=>Math.hypot(x-m.x,z-m.z)<m.r);
+    box(x,-.1,z,cell*.995,y+.1,cell*.995,shore?sand:park?green:pave);
+    box(x,-.1,z,cell,.08,cell,rock);
+    if(solid.some(m=>Math.hypot(x-m.x,z-m.z)<m.r+cell*.55) || spans.some(m=>Math.hypot(x-m.x,z-m.z)<.5)) continue;
+    if(shore&&!park){ if(rnd()<.35) tree(x+(rnd()-.5)*cell*.6,z+(rnd()-.5)*cell*.6,.6,y); continue; }
+    if(park){ for(let k=0;k<2;k++) tree(x+(rnd()-.5)*cell*.8,z+(rnd()-.5)*cell*.8,.65,y); continue; }
+    const cbd=dense && Math.hypot(x-cx,z-cz)<2.6;
+    [[-.11,-.11],[.11,.11],[.11,-.11],[-.11,.11]].forEach(([a,b],s)=>{
+      if(s>1&&!cbd){ if(rnd()<.5) tree(x+a,z+b,.45,y); return; }
+      if(rnd()<(cbd?.08:.45)){ tree(x+a,z+b,.5,y); return; }
+      const w=.18, tall=cbd?.3+rnd()*.6:.08+rnd()*.1, tone=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xa9bccb,0xe4d3a1][rnd()*6|0];
+      box(x+a,y,z+b,w,tall,w,M(tone));
+      for(let yy=y+.07;yy<y+tall-.04;yy+=.11){ box(x+a,yy,z+b,w+.008,.04,w*.72,winMat); box(x+a,yy,z+b,w*.72,.04,w+.008,winMat); }
+      box(x+a,y+tall,z+b,w*.8,.04,w*.8,cbd?white:M(0xb4634a));
+    });
+  }
+
+  /* 立起地標 */
+  for(const m of solid){
+    const p=pk(m.it.type); const wet=heightAt(m.x,m.z)===null, y=Math.max(.06,heightAt(m.x,m.z)||0);
+    if(wet && !p.water) box(m.x,-.1,m.z,m.r*1.5,.16,m.r*1.5,sand);
+    Object.assign(off,{x:m.x,y:y-.04*m.k,z:m.z,k:m.k,rot:0});
+    try{ p.draw(m.x,m.z,m.it.color?PARTS.col(m.it.color):undefined); }catch(e){ console.error('draw',m.it.type,e); }
+    off.k=1; off.y=0; off.rot=0;
+    label(m.it.label,m.x,y+m.y,m.z);
+  }
+  /* 橋：沿著水面較長的方向橫跨 */
+  for(const m of spans){
+    const [ci,cj]=cellOf(m.x,m.z); let ax=0,az=0;
+    for(let d=1;d<8;d++){ if(isWater(ci+d,cj)) ax++; else break; } for(let d=1;d<8;d++){ if(isWater(ci-d,cj)) ax++; else break; }
+    for(let d=1;d<8;d++){ if(isWater(ci,cj+d)) az++; else break; } for(let d=1;d<8;d++){ if(isWater(ci,cj-d)) az++; else break; }
+    const alongZ=az<=ax?true:false, len=Math.max(1.8,Math.min(5,((alongZ?az:ax)+2)*cell))*1.0;
+    Object.assign(off,{x:m.x,y:-.04,z:m.z,k:.75,rot:alongZ?0:Math.PI/2});
+    try{ pk(m.it.type).draw(m.x,m.z,m.it.color?PARTS.col(m.it.color):null,len/.75); }catch(e){ console.error('draw',m.it.type,e); }
+    off.k=1; off.y=0; off.rot=0; label(m.it.label,m.x,1.7,m.z);
+  }
+
+  /* 渡輪：找水面較長的航道 */
+  const lanes=[];
+  for(let j=0;j<N;j++){ let s=0; for(let i=0;i<=N;i++){ if(i===N||H[id(i,j)]>.5){ if(i-s>=N/4) lanes.push({j,a:s,b:i}); s=i+1; } } }
+  lanes.sort((p,q)=>(q.b-q.a)-(p.b-p.a));
+  const picked=[]; for(const l of lanes) if(picked.length<3&&picked.every(p=>Math.abs(p.j-l.j)>N/12)) picked.push(l);
+  picked.forEach((l,k)=>{ const g=new THREE.Group();
+    for(const [w,h,d,mm,py] of [[.44,.09,.17,M(0x2f6b55),0],[.3,.09,.15,M(0xf3e6c0),.09],[.12,.05,.1,M(0x2f6b55),.16]]){ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mm); mesh.position.y=py; g.add(mesh); }
+    E.scene.add(g); const x0=-6+l.a*cell+.3, x1=-6+l.b*cell-.3, z=-6+(l.j+.5)*cell;
+    movers.push(t=>{ const u=(t*.06*(1+k*.2)+k*.37)%2; g.position.set(x0+(x1-x0)*(u<1?u:2-u),0,z); }); });
+  flyover();
+}
