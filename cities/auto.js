@@ -68,7 +68,7 @@ export default function auto(spec){
     const W=Math.max(0,Math.min(5,spec.water|0)), land=12-W;
     const items=(spec.items||[]).filter(i=>PARTS[i.type]).slice(0,10);
     if(W) sea(0,land,12,W);
-    const tag=(it,x,z,y)=>{ if(it.label) label(String(it.label).slice(0,12),x,y,z); };
+    const tag=(it,x,z,y)=>{ if(it.label) label(String(it.label).slice(0,24),x,y,z); };
 
     /* 水上：橋靠兩側、雕像在中間 */
     const bridgeCols=[8,2], isleCols=[3,9];
