@@ -61,6 +61,39 @@ export default function auto(spec){
       /* 電視塔／觀景塔 */
       needle:{size:[2,2],tall:3,y:5,draw(x,z,m=c.cream){ for(let k=0;k<3;k++){ const a=k*2.094; put(new THREE.CylinderGeometry(.05,.1,1.3,6),m,x+Math.sin(a)*.24,.65,z+Math.cos(a)*.24,0,-Math.cos(a)*.18,Math.sin(a)*.18); }
         cyl(x,.04,z,.09,.2,3.0,m,10); cyl(x,2.55,z,.46,.24,.2,c.slate,20); cyl(x,2.75,z,.3,.46,.14,winMat,20); cyl(x,3.04,z,.2,.2,.1,m,14); cyl(x,3.14,z,.012,.06,1.2,steel,6); ball(x,4.34,z,.05,glow(0xff4030,2.5)); }},
+      /* 風帆形屋頂的歌劇院 */
+      opera:{size:[3,3],y:2.1,draw(x,z){ const w=M(0xf6f3ea,{side:THREE.DoubleSide,flatShading:false,roughness:.35}); flood(w,0xfff0d0,.35);
+        box(x,.04,z,2.7,.22,2.5,c.sand);
+        const shell=(a,b,s)=>put(new THREE.SphereGeometry(1,14,10,0,Math.PI,0,Math.PI/2).scale(.42*s,1.5*s,.75*s),w,x+a,.26,z+b,0,-.28);
+        for(const [a,off] of [[-.6,0],[.55,.12]]){ shell(a,-.55+off,1); shell(a,.0+off,.78); shell(a,.5+off,.56); } }},
+      /* 橢圓形古競技場 */
+      colosseum:{size:[3,3],y:1.5,draw(x,z){ const m=M(0xcdb68f), hole=M(0x5a4a38); flood(m,0xffc060,.4); cyl(x,.04,z,1.1,1.1,.04,c.sand,40);
+        for(let k=0;k<30;k++){ const a=k/30*6.283, px=x+Math.cos(a)*1.25, pz=z+Math.sin(a)*1.05, ry=-Math.atan2(Math.cos(a)*1.05,-Math.sin(a)*1.25);
+          const tiers=(a>3.4&&a<5.6)?3:2;   // 後側較高、前側崩落
+          for(let t=0;t<tiers;t++){ box(px,.04+t*.27,pz,.28,.27,.16,m,ry); box(px,.1+t*.27,pz,.12,.15,.175,hole,ry); } }
+        put(new THREE.TorusGeometry(.7,.1,5,36).rotateX(Math.PI/2).scale(1.1,1,.9),c.rock,x,.12,z); }},
+      fountain:{size:[2,2],y:1.5,draw(x,z){ cyl(x,.04,z,.88,.92,.12,stone,28); cyl(x,.16,z,.76,.76,.02,E.water,28); cyl(x,.16,z,.1,.16,.45,c.cream,10); cyl(x,.6,z,.36,.2,.08,stone,16); cyl(x,.68,z,.05,.07,.25,c.cream,8); ball(x,1.0,z,.09,c.cream);
+        const N=90, pos=new Float32Array(N*3), g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); const pts=new THREE.Points(g,new THREE.PointsMaterial({color:0xe6f7ff,size:2.5,sizeAttenuation:false})); pts.frustumCulled=false; E.scene.add(pts);
+        movers.push(t=>{ for(let k=0;k<N;k++){ const u=(t*.8+k*.137)%1, a=k*.7; pos.set([x+Math.cos(a)*u*.65,.95+u*.9-u*u*1.7,z+Math.sin(a)*u*.65],k*3); } g.attributes.position.needsUpdate=true; }); }},
+      /* 石柱遺跡 */
+      ruins:{size:[3,2],y:1.5,draw(x,z){ const m=M(0xe3d6b8); flood(m,0xffd090,.35); box(x,.04,z,2.7,.1,1.6,c.rock);
+        const col_=(a,b,h)=>{ cyl(x+a,.14,z+b,.07,.085,h,m,8); box(x+a,.14+h,z+b,.2,.05,.2,m); };
+        for(let k=0;k<6;k++) col_(-1.1+k*.44,-.55,.95); box(x-.22,1.14,z-.55,1.95,.12,.22,m); for(let k=0;k<5;k++) col_(-1.1+k*.52,.5,.25+((k*37)%7)*.1);
+        for(let k=0;k<7;k++) box(x-1+k*.33,.14,z+((k%3)-1)*.18,.18,.09,.14,m,k); }},
+      /* 大型鋼拱橋 */
+      archbridge:{span:true,y:2,draw(x,z,m,len=4){ const steelDark=M(0x6d7782,{metalness:.5}); flood(steelDark,0xbfd8ff,.25); box(x,.34,z,.6,.07,len,road_);
+        const H=t=>.34+1.25*(1-Math.pow(t/.4,2));
+        for(const s of [-.3,.3]){ for(let k=0;k<20;k++){ const t0=-.4+k*.04, t1=t0+.04, y0=H(t0), y1=H(t1), dz=(t1-t0)*len;
+              put(new THREE.BoxGeometry(.07,.08,Math.hypot(dz,y1-y0)+.02).rotateX(-Math.atan2(y1-y0,dz)),steelDark,x+s,(y0+y1)/2,z+(t0+t1)/2*len);
+              box(x+s,.4,z+t0*len,.02,Math.max(0,y0-.4),.02,steelDark); }
+          for(const e of [-.42,.42]) box(x+s,-.1,z+e*len,.18,.85,.28,c.sand); } }},
+      /* 頂部相連的雙塔 */
+      twin:{size:[2,2],tall:3,y:3.9,draw(x,z){ box(x,.04,z,1.7,.2,1.1,stone); for(const s of [-.48,.48]) slab(x+s,.24,z,.55,2.9,.55,c.glass);
+        box(x,3.14,z,1.55,.2,.72,steel); cyl(x,3.34,z,.28,.28,.06,c.slate,20); box(x,1.9,z,.45,.07,.2,steel); }},
+      obelisk:{size:[1,1],tall:2,y:3.2,draw(x,z){ const m=M(0xe8e2d2); flood(m,0xffecc0,.45); box(x,.04,z,.6,.18,.6,stone); cyl(x,.22,z,.12,.2,2.4,m,4,Math.PI/4); cyl(x,2.62,z,0,.17,.24,gold,4,Math.PI/4); }},
+      /* 巨蛋球場 */
+      balldome:{size:[3,3],y:1.4,draw(x,z){ const m=M(0xe9eef2,{roughness:.4}); flood(m,0xbfd8ff,.3); cyl(x,.04,z,1.32,1.2,.36,c.rock,36); put(new THREE.SphereGeometry(1.32,32,10,0,Math.PI*2,0,Math.PI/2).scale(1,.5,1),m,x,.4,z);
+        for(let k=0;k<20;k++){ const a=k/20*6.283; box(x+Math.cos(a)*1.29,.14,z+Math.sin(a)*1.29,.1,.14,.1,winMat); } }},
       lighthouse:{size:[1,1],y:2,draw(x,z){ lighthouse(x,0,z,1.3,c.temple); }}
     };
 
