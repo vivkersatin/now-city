@@ -27,6 +27,20 @@ header,footer{position:relative;z-index:3;width:100%}
 #info{font-size:14px;line-height:1.55;margin-top:2px;opacity:.9}
 #info:empty{display:none}
 #info .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.25em;vertical-align:baseline}
+#more{font-size:12px;padding:2px 10px;margin-top:4px;background:rgba(255,255,255,.28)}
+#panel{position:fixed;left:50%;transform:translateX(-50%);width:min(92vw,420px);max-height:56vh;overflow-y:auto;z-index:20;color:#1f324a;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:left;font-size:15px}
+#panel[hidden]{display:none}
+#panel h3{font-size:13px;font-weight:600;margin:12px 0 6px;opacity:.65}
+#panel h3:first-child{margin-top:0}
+#panel .sun{display:flex;gap:18px}
+#panel .day{display:flex;align-items:center;gap:8px;padding:3px 0}
+#panel .day b{width:3.2em;font-weight:500}
+#panel .day span.t{margin-left:auto;font-variant-numeric:tabular-nums}
+#panel .chips{display:flex;flex-wrap:wrap;gap:6px}
+#panel .chip{display:inline-flex;align-items:center;background:rgba(31,50,74,.1);border-radius:99px}
+#panel .chip button{background:none;border:0;padding:6px 10px;color:inherit;font-size:14px}
+#panel .chip button.x{padding:6px 10px 6px 0;opacity:.5}
+#panel .fav{background:rgba(31,50,74,.1);border:0;color:inherit;font-size:14px;margin-top:2px}
 #stage{flex:1;min-height:0;width:100%;max-width:640px;position:relative;display:flex;align-items:center;justify-content:center}
 #city{width:108%;max-width:none;height:100%;object-fit:contain;transition:filter 1s,opacity .4s;filter:var(--filter,none)}
 #note{font-size:13px;min-height:1.5em;margin-bottom:6px}
@@ -59,7 +73,9 @@ body.show3d #fx{display:none}
     <div id="place">定位中…</div>
     <div id="weather"></div>
     <div id="info"></div>
+    <button id="more" type="button" aria-expanded="false">更多 ▾</button>
   </header>
+  <section id="panel" hidden></section>
   <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
   <footer>
     <div id="note"></div>
@@ -309,10 +325,12 @@ function rainText(hours, tz){
 }
 async function loadWeather(lat,lon,id){
   try{
-    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability,precipitation,uv_index&daily=sunrise,sunset&forecast_days=2&timezone=auto&timeformat=unixtime`);
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability,precipitation,uv_index&daily=sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3&timezone=auto&timeformat=unixtime`);
     if(id!==request) return;
     timeZone = d.timezone;
-    weather = {code:d.current.weather_code, temp:d.current.temperature_2m, rise:d.daily.sunrise[0]*1000, set:d.daily.sunset[0]*1000};
+    weather = {code:d.current.weather_code, temp:d.current.temperature_2m, rise:d.daily.sunrise[0]*1000, set:d.daily.sunset[0]*1000,
+      days:d.daily.time.map((t,k)=>({t:t*1000, code:d.daily.weather_code[k], max:d.daily.temperature_2m_max[k], min:d.daily.temperature_2m_min[k], pop:d.daily.precipitation_probability_max?.[k]}))};
+    renderPanel();
     const [icon,text] = describe(weather.code);
     $('weather').textContent = `${icon} ${text} ${Math.round(weather.temp)}°C`;
     try{
@@ -331,10 +349,62 @@ async function loadWeather(lat,lon,id){
     }).catch(()=>{});
   }catch(e){
     if(id!==request) return;
-    weather = null; $('weather').textContent = '天氣暫時無法取得'; $('info').textContent = '';
+    weather = null; $('weather').textContent = '天氣暫時無法取得'; $('info').textContent = ''; renderPanel();
   }
   paint();
 }
+/* 展開面板：日出日落、三天預報、最愛地點 */
+const FAV_KEY = 'now-favs';
+const favs = ()=>{ try{ const a = JSON.parse(localStorage.getItem(FAV_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } };
+const saveFavs = a=>{ try{ localStorage.setItem(FAV_KEY, JSON.stringify(a.slice(0,8))); }catch(e){} };
+const favId = c=>c.code||c.poi||c.geoId||c.name;
+function renderPanel(){
+  const pn = $('panel'); if(pn.hidden) return;
+  pn.textContent = '';
+  const add = (tag, text, cls)=>{ const e = document.createElement(tag); if(text!==undefined) e.textContent = text; if(cls) e.className = cls; pn.append(e); return e; };
+  const tz = timeZone, hm = new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:tz});
+  if(weather){
+    add('h3','日出・日落');
+    const sun = add('div',undefined,'sun'); sun.textContent = `🌅 ${hm.format(weather.rise)}　🌇 ${hm.format(weather.set)}`;
+    if(weather.days?.length){
+      add('h3','未來三天');
+      const wd = new Intl.DateTimeFormat('zh-TW',{weekday:'short',timeZone:tz});
+      weather.days.forEach((d,k)=>{
+        const row = add('div',undefined,'day'), [icon,text] = describe(d.code);
+        const b = document.createElement('b'); b.textContent = k===0?'今天':k===1?'明天':wd.format(d.t);
+        const m = document.createElement('span'); m.textContent = `${icon} ${text}`;
+        const t = document.createElement('span'); t.className = 't';
+        t.textContent = `${Math.round(d.min)}° – ${Math.round(d.max)}°${Number.isFinite(d.pop)&&d.pop>=30?`　☔ ${Math.round(d.pop)}%`:''}`;
+        row.append(b,m,t);
+      });
+    }
+  } else add('div','天氣尚未載入');
+  add('h3','最愛地點');
+  const list = favs(), chips = add('div',undefined,'chips');
+  if(!list.length){ const e = document.createElement('span'); e.style.opacity = .6; e.textContent = '還沒有收藏'; chips.append(e); }
+  list.forEach(c=>{
+    const chip = document.createElement('span'); chip.className = 'chip';
+    const go = document.createElement('button'); go.type = 'button'; go.textContent = c.name; go.onclick = ()=>show(c);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '✕'; x.setAttribute('aria-label','移除 '+c.name);
+    x.onclick = ()=>{ saveFavs(favs().filter(f=>favId(f)!==favId(c))); renderPanel(); };
+    chip.append(go,x); chips.append(chip);
+  });
+  const fav = add('button',undefined,'fav'); fav.type = 'button';
+  if(!picked){ fav.textContent = '目前位置不能收藏，先搜尋一個地點'; fav.disabled = true; }
+  else{
+    const on = list.some(f=>favId(f)===favId(picked));
+    fav.textContent = on ? `★ 已收藏「${picked.name}」（再點一次移除）` : `☆ 收藏「${picked.name}」`;
+    fav.onclick = ()=>{ saveFavs(on ? list.filter(f=>favId(f)!==favId(picked)) : [picked,...list.filter(f=>favId(f)!==favId(picked))]); renderPanel(); };
+  }
+}
+function closePanel(){ const pn = $('panel'); pn.hidden = true; $('more').textContent = '更多 ▾'; $('more').setAttribute('aria-expanded','false'); }
+$('more').onclick = ()=>{
+  const pn = $('panel');
+  if(!pn.hidden) return closePanel();
+  pn.style.top = ($('more').getBoundingClientRect().bottom+8)+'px';
+  pn.hidden = false; $('more').textContent = '收起 ▴'; $('more').setAttribute('aria-expanded','true'); renderPanel();
+};
+document.addEventListener('click',e=>{ if(!$('panel').hidden && !e.composedPath().some(n=>n.id==='panel'||n.id==='more')) closePanel(); });
 async function loadPlace(lat,lon,id){
   try{
     const d = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=default`);
@@ -391,7 +461,7 @@ function refresh(){
 
 function show(city){
   artKey = ''; picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
-  $('weather').textContent = ''; $('info').textContent = ''; $('results').textContent = ''; $('q').value = '';
+  $('weather').textContent = ''; $('info').textContent = ''; closePanel(); $('results').textContent = ''; $('q').value = '';
   $('q').blur(); scrollTo(0,0);
   tick(); paint(); refresh();
 }
