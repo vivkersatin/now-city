@@ -3,8 +3,7 @@
             items:[{type, label, color?}] }                                  */
 import kit from './kit.js';
 
-export default function auto(spec){
-  return { name:spec.name, lat:spec.lat, lon:spec.lon, tz:spec.tz, build(E){
+export function makeParts(E){
     const {THREE,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,building,mountain,sea,movers,flood,road,crossRoad,cars,boats,ferris,flyover,fill,winMat,white,stone,green,green2,road_,steel,gold}=E;
     const K=kit(E), {c,glow,plot,trees,temple,pagoda,lighthouse,columns}=K;
     const col=(v,fallback)=>{ if(!/^#[0-9a-f]{6}$/i.test(v||'')) return fallback; const m=M(parseInt(v.slice(1),16)); flood(m,v,.25); return m; };
@@ -96,6 +95,14 @@ export default function auto(spec){
         for(let k=0;k<20;k++){ const a=k/20*6.283; box(x+Math.cos(a)*1.29,.14,z+Math.sin(a)*1.29,.1,.14,.1,winMat); } }},
       lighthouse:{size:[1,1],y:2,draw(x,z){ lighthouse(x,0,z,1.3,c.temple); }}
     };
+    PARTS.col=col;
+    return PARTS;
+}
+
+export default function auto(spec){
+  return { name:spec.name, lat:spec.lat, lon:spec.lon, tz:spec.tz, build(E){
+    const {X,claim,used,label,rnd,building,sea,road,crossRoad,cars,boats,flyover,fill,green,stone}=E;
+    const {plot}=kit(E), PARTS=makeParts(E), col=PARTS.col;
 
     /* ---- 自動配置 ---- */
     const W=Math.max(0,Math.min(5,spec.water|0)), land=12-W;
