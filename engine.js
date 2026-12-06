@@ -254,7 +254,7 @@ function sky(){
   info();
 }
 
-if(embed){ press($('names'),false); labels.forEach(l=>l.el.hidden=true); }
+if(embed && key!=='auto'){ press($('names'),false); labels.forEach(l=>l.el.hidden=true); }   // 自動組裝的城市預設顯示地名，方便辨認
 minutes=taipei(); $('time').value=minutes; sky(); weather();
 setInterval(()=>{ if(followNow){ minutes=taipei(); $('time').value=minutes; } info(); },5000);
 setInterval(weather,10*60000);

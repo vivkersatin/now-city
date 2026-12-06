@@ -53,7 +53,7 @@ export default function auto(spec){
       arch:{size:[2,1],y:1.8,draw(x,z,m=c.sand){ for(const s of [-.55,.55]) box(x+s,.04,z,.5,1.0,.6,m); box(x,1.04,z,1.6,.42,.62,m); box(x,1.46,z,1.7,.09,.68,c.cream); put(new THREE.TorusGeometry(.31,.07,6,16,Math.PI),m,x,.73,z+.25); }},
       church:{size:[2,2],tall:1,y:2.6,draw(x,z,m=c.cream){ box(x,.04,z,.8,.8,1.5,m); K.gable(x,.84,z,.86,.45,1.55,c.slate); for(const s of [-.55,.55]){ slab(x+s,.04,z+.6,.34,1.4,.34,m); cone(x+s,1.44,z+.6,.28,.8,c.slate,4); } put(new THREE.CircleGeometry(.18,16),winMat,x,.65,z+.756); }},
       stadium:{size:[3,3],y:1.1,draw(x,z,m=white){ cyl(x,.04,z,1.35,1.15,.55,m,32); cyl(x,.59,z,1.12,1.12,.02,c.slate,32); cyl(x,.62,z,.75,.75,.02,c.field,32); put(new THREE.TorusGeometry(1.3,.07,6,40).rotateX(Math.PI/2),c.temple,x,.6,z); }},
-      castle:{size:[3,3],tall:1,y:2.4,draw(x,z,m=c.cream){ box(x,.04,z,2.3,.35,2.3,c.rock); box(x,.39,z,1.2,.9,1.0,m); roof(x,1.29,z,1.4,.45,1.2,c.slate); for(const a of [-.95,.95]) for(const b of [-.95,.95]){ cyl(x+a,.39,z+b,.24,.24,.95,m,10); cone(x+a,1.34,z+b,.32,.55,c.temple,10); } }},
+      castle:{size:[3,3],tall:1,y:2.4,draw(x,z,m=c.cream){ box(x,.04,z,2.3,.35,2.3,c.rock); box(x,.39,z,1.2,.9,1.0,m); roof(x,1.29,z,1.4,.45,1.2,c.slate); for(const a of [-.95,.95]) for(const b of [-.95,.95]){ cyl(x+a,.39,z+b,.24,.24,.95,m,10); cone(x+a,1.34,z+b,.32,.55,c.slate,10); } }},
       temple:{size:[3,2],y:1.8,draw(x,z){ temple(x,.04,z,1.4); }},
       pagoda:{size:[1,1],tall:2,y:2.6,draw(x,z){ pagoda(x,.04,z,6,.34); }},
       pyramid:{size:[3,3],y:2,draw(x,z,m=c.sand){ cone(x,.04,z,1.8,1.9,m,4); }},

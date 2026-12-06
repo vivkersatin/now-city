@@ -315,6 +315,19 @@ function show(city){
   tick(); paint(); refresh();
 }
 let searchId = 0;
+/* 地名資料庫的中文多半是簡體或缺漏，用台灣慣用名稱直接搜可能只找到同名小鎮。
+   常用城市改用英文名＋國碼查詢。格式：中文:英文:國碼 */
+const ALIAS = Object.fromEntries(`
+紐約:New+York:US 倫敦:London:GB 巴黎:Paris:FR 東京:Tokyo:JP 大阪:Osaka:JP 京都:Kyoto:JP 名古屋:Nagoya:JP 札幌:Sapporo:JP 福岡:Fukuoka:JP 橫濱:Yokohama:JP 那霸:Naha:JP
+首爾:Seoul:KR 釜山:Busan:KR 北京:Beijing:CN 上海:Shanghai:CN 廣州:Guangzhou:CN 深圳:Shenzhen:CN 香港:Hong+Kong:HK 澳門:Macau:MO 新加坡:Singapore:SG
+曼谷:Bangkok:TH 清邁:Chiang+Mai:TH 吉隆坡:Kuala+Lumpur:MY 雅加達:Jakarta:ID 馬尼拉:Manila:PH 河內:Hanoi:VN 胡志明市:Ho+Chi+Minh+City:VN
+雪梨:Sydney:AU 墨爾本:Melbourne:AU 奧克蘭:Auckland:NZ 洛杉磯:Los+Angeles:US 舊金山:San+Francisco:US 西雅圖:Seattle:US 芝加哥:Chicago:US 波士頓:Boston:US 拉斯維加斯:Las+Vegas:US 華盛頓:Washington:US 溫哥華:Vancouver:CA 多倫多:Toronto:CA
+羅馬:Rome:IT 米蘭:Milan:IT 威尼斯:Venice:IT 佛羅倫斯:Florence:IT 柏林:Berlin:DE 慕尼黑:Munich:DE 法蘭克福:Frankfurt:DE 阿姆斯特丹:Amsterdam:NL 布魯塞爾:Brussels:BE 蘇黎世:Zurich:CH 維也納:Vienna:AT 布拉格:Prague:CZ
+馬德里:Madrid:ES 巴塞隆納:Barcelona:ES 里斯本:Lisbon:PT 雅典:Athens:GR 伊斯坦堡:Istanbul:TR 莫斯科:Moscow:RU 杜拜:Dubai:AE 開羅:Cairo:EG
+`.trim().split(/\s+/).map(t=>{ const [zh,en,cc]=t.split(':'); return [zh,{en:en.replace(/\+/g,' '),cc}]; }));
+const geocode = async name => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=zh`)).results || [];
+const toCity = r => ({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone});
+const people = r => r.population || 0;
 function message(text){ $('results').textContent = text; }
 function list(cities){
   $('results').textContent = '';
@@ -333,10 +346,18 @@ $('search').onsubmit = async e=>{
   if(local.length) return list(local);
   message('搜尋中…');
   try{
-    const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=zh`);
+    const zh = q.replace(/臺/g,'台').replace(/市$/,'');
+    const known = Object.hasOwn(ALIAS,q) ? q : zh, a = Object.hasOwn(ALIAS,known) && ALIAS[known];
+    if(a){
+      const best = (await geocode(a.en)).filter(r=>r.country_code===a.cc).sort((x,y)=>people(y)-people(x))[0];
+      if(id!==searchId) return;
+      if(best) return show({...toCity(best), name:known});
+    }
+    let found = (await geocode(q)).sort((x,y)=>people(y)-people(x));   // 人口多的排前面
     if(id!==searchId) return;
-    if(!d.results) return message('找不到這個城市，可以改用英文名稱試試');
-    list(d.results.map(r=>({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone})));
+    if(found.length && people(found[0])>=500000) found = found.filter(r=>people(r)>=10000);   // 有大城市時略過同名小村
+    if(!found.length) return message('找不到這個城市，可以改用英文名稱試試');
+    list(found.slice(0,5).map(toCity));
   }catch(err){ if(id===searchId) message('搜尋失敗，請稍後再試'); }
 };
 $('q').addEventListener('input',()=>{ searchId++; message(''); });
