@@ -337,6 +337,10 @@ const ALIAS = Object.fromEntries(`
 曼谷:Bangkok:TH 清邁:Chiang+Mai:TH 吉隆坡:Kuala+Lumpur:MY 雅加達:Jakarta:ID 馬尼拉:Manila:PH 河內:Hanoi:VN 胡志明市:Ho+Chi+Minh+City:VN
 雪梨:Sydney:AU 墨爾本:Melbourne:AU 奧克蘭:Auckland:NZ 洛杉磯:Los+Angeles:US 舊金山:San+Francisco:US 西雅圖:Seattle:US 芝加哥:Chicago:US 波士頓:Boston:US 拉斯維加斯:Las+Vegas:US 華盛頓:Washington:US 溫哥華:Vancouver:CA 多倫多:Toronto:CA
 羅馬:Rome:IT 米蘭:Milan:IT 威尼斯:Venice:IT 佛羅倫斯:Florence:IT 柏林:Berlin:DE 慕尼黑:Munich:DE 法蘭克福:Frankfurt:DE 阿姆斯特丹:Amsterdam:NL 布魯塞爾:Brussels:BE 蘇黎世:Zurich:CH 維也納:Vienna:AT 布拉格:Prague:CZ
+重慶:Chongqing:CN 成都:Chengdu:CN 杭州:Hangzhou:CN 南京:Nanjing:CN 武漢:Wuhan:CN 西安:Xi'an:CN 天津:Tianjin:CN 蘇州:Suzhou:CN 青島:Qingdao:CN 廈門:Xiamen:CN 長沙:Changsha:CN 瀋陽:Shenyang:CN 哈爾濱:Harbin:CN 昆明:Kunming:CN 桂林:Guilin:CN 拉薩:Lhasa:CN 鄭州:Zhengzhou:CN 濟南:Jinan:CN 大連:Dalian:CN 福州:Fuzhou:CN 貴陽:Guiyang:CN 南寧:Nanning:CN 三亞:Sanya:CN 烏魯木齊:Urumqi:CN
+神戶:Kobe:JP 廣島:Hiroshima:JP 仙台:Sendai:JP 奈良:Nara:JP 金澤:Kanazawa:JP 長崎:Nagasaki:JP 仁川:Incheon:KR 濟州:Jeju:KR 檳城:George+Town:MY 峇里島:Denpasar:ID 泗水:Surabaya:ID 金邊:Phnom+Penh:KH 永珍:Vientiane:LA 仰光:Yangon:MM 孟買:Mumbai:IN 新德里:New+Delhi:IN 德里:Delhi:IN 加德滿都:Kathmandu:NP 可倫坡:Colombo:LK
+布里斯本:Brisbane:AU 伯斯:Perth:AU 坎培拉:Canberra:AU 威靈頓:Wellington:NZ 紐約市:New+York:US 蒙特婁:Montreal:CA 邁阿密:Miami:US 休士頓:Houston:US 達拉斯:Dallas:US 檀香山:Honolulu:US 墨西哥城:Mexico+City:MX 里約熱內盧:Rio+de+Janeiro:BR 聖保羅:Sao+Paulo:BR 布宜諾斯艾利斯:Buenos+Aires:AR
+愛丁堡:Edinburgh:GB 曼徹斯特:Manchester:GB 都柏林:Dublin:IE 哥本哈根:Copenhagen:DK 斯德哥爾摩:Stockholm:SE 奧斯陸:Oslo:NO 赫爾辛基:Helsinki:FI 華沙:Warsaw:PL 布達佩斯:Budapest:HU 日內瓦:Geneva:CH 漢堡:Hamburg:DE 聖彼得堡:Saint+Petersburg:RU 開普敦:Cape+Town:ZA 耶路撒冷:Jerusalem:IL 德黑蘭:Tehran:IR 多哈:Doha:QA 阿布達比:Abu+Dhabi:AE
 馬德里:Madrid:ES 巴塞隆納:Barcelona:ES 里斯本:Lisbon:PT 雅典:Athens:GR 伊斯坦堡:Istanbul:TR 莫斯科:Moscow:RU 杜拜:Dubai:AE 開羅:Cairo:EG
 `.trim().split(/\s+/).map(t=>{ const [zh,en,cc]=t.split(':'); return [zh,{en:en.replace(/\+/g,' '),cc}]; }));
 const geocode = async name => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=zh`)).results || [];
