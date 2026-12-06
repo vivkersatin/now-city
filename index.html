@@ -28,7 +28,7 @@ header,footer{position:relative;z-index:3;width:100%}
 #info:empty{display:none}
 #info .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.25em;vertical-align:baseline}
 #more{font-size:12px;padding:2px 10px;margin-top:4px;background:rgba(255,255,255,.28)}
-#panel{position:fixed;left:50%;transform:translateX(-50%);width:min(92vw,420px);max-height:56vh;overflow-y:auto;z-index:20;color:#1f324a;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:left;font-size:15px}
+#panel{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(92vw,420px);max-height:56vh;overflow-y:auto;z-index:20;color:#1f324a;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:left;font-size:15px}
 #panel[hidden]{display:none}
 #panel h3{font-size:13px;font-weight:600;margin:12px 0 6px;opacity:.65}
 #panel h3:first-child{margin-top:0}
@@ -74,8 +74,8 @@ body.show3d #fx{display:none}
     <div id="weather"></div>
     <div id="info"></div>
     <button id="more" type="button" aria-expanded="false">更多 ▾</button>
+    <section id="panel" hidden></section>
   </header>
-  <section id="panel" hidden></section>
   <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
   <footer>
     <div id="note"></div>
@@ -401,7 +401,6 @@ function closePanel(){ const pn = $('panel'); pn.hidden = true; $('more').textCo
 $('more').onclick = ()=>{
   const pn = $('panel');
   if(!pn.hidden) return closePanel();
-  pn.style.top = ($('more').getBoundingClientRect().bottom+8)+'px';
   pn.hidden = false; $('more').textContent = '收起 ▴'; $('more').setAttribute('aria-expanded','true'); renderPanel();
 };
 document.addEventListener('click',e=>{ if(!$('panel').hidden && !e.composedPath().some(n=>n.id==='panel'||n.id==='more')) closePanel(); });
