@@ -24,6 +24,9 @@ header,footer{position:relative;z-index:3;width:100%}
 #time small{font-size:.32em;margin-left:4px;font-weight:300}
 #place{font-size:24px;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
 #weather{font-size:17px;margin-top:4px;min-height:1.4em}
+#info{font-size:14px;line-height:1.55;margin-top:2px;opacity:.9}
+#info:empty{display:none}
+#info .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.25em;vertical-align:baseline}
 #stage{flex:1;min-height:0;width:100%;max-width:640px;position:relative;display:flex;align-items:center;justify-content:center}
 #city{width:108%;max-width:none;height:100%;object-fit:contain;transition:filter 1s,opacity .4s;filter:var(--filter,none)}
 #note{font-size:13px;min-height:1.5em;margin-bottom:6px}
@@ -55,6 +58,7 @@ body.show3d #fx{display:none}
     <div id="time"></div>
     <div id="place">定位中…</div>
     <div id="weather"></div>
+    <div id="info"></div>
   </header>
   <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
   <footer>
@@ -268,17 +272,65 @@ async function getJSON(url){
   try{ const r = await fetch(url,{signal:ctl.signal}); if(!r.ok) throw new Error(r.status); return await r.json(); }
   finally{ clearTimeout(t); }
 }
+/* 體感、溼度、UV、空氣品質、近兩小時降雨、一句建議 */
+const AQI_COLOR = v=>v<=50?'#3cb371':v<=100?'#e6c200':v<=150?'#f08a24':v<=200?'#e0402f':'#8a3ab9';
+function renderInfo(){
+  const box = $('info'); box.textContent = '';
+  const w = weather; if(!w || !w.extra){ return; }
+  const x = w.extra, line = document.createElement('div'), bits = [];
+  if(Number.isFinite(x.feel)) bits.push(`體感 ${Math.round(x.feel)}°`);
+  if(Number.isFinite(x.hum)) bits.push(`溼度 ${Math.round(x.hum)}%`);
+  if(Number.isFinite(x.uv) && x.uv>=1) bits.push(`UV ${Math.round(x.uv)}`);
+  line.append(bits.join(' · '));
+  if(Number.isFinite(x.aqi)){
+    if(bits.length) line.append(' · ');
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = AQI_COLOR(x.aqi);
+    line.append(dot, `AQI ${Math.round(x.aqi)}`);
+  }
+  if(line.textContent) box.append(line);
+  if(x.rain){ const r = document.createElement('div'); r.textContent = `🌧 ${x.rain}`; box.append(r); }
+  if(x.tip){ const t = document.createElement('div'); t.textContent = x.tip; box.append(t); }
+}
+function adviceFor(x){
+  if(!Number.isFinite(x.feel)) return '';
+  const f = x.feel, wear = f<14?'穿厚外套保暖':f<20?'帶件外套':f<28?'輕便衣物即可':'穿透氣衣物';
+  let t = (x.umbrella?'帶傘，':'今天')+wear;
+  if(x.uv>=6) t += '，記得防曬';
+  if(x.aqi>100) t += '，空氣不佳可戴口罩';
+  return t;
+}
+function rainText(hours, tz){
+  const wet = hours.filter(h=>h.p>=50 || h.mm>=0.3);
+  if(!wet.length) return '';
+  const fmt = new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:tz});
+  const a = wet[0].t, b = wet[wet.length-1].t+3600000;
+  return wet.length===hours.length && hours[0].now ? `未來兩小時持續有雨` : `${fmt.format(a)}–${fmt.format(b)} 有雨`;
+}
 async function loadWeather(lat,lon,id){
   try{
-    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`);
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability,precipitation,uv_index&daily=sunrise,sunset&forecast_days=2&timezone=auto&timeformat=unixtime`);
     if(id!==request) return;
     timeZone = d.timezone;
     weather = {code:d.current.weather_code, temp:d.current.temperature_2m, rise:d.daily.sunrise[0]*1000, set:d.daily.sunset[0]*1000};
     const [icon,text] = describe(weather.code);
     $('weather').textContent = `${icon} ${text} ${Math.round(weather.temp)}°C`;
+    try{
+      const T = d.hourly.time.map(t=>t*1000), now = Date.now(), i0 = Math.max(0, T.findLastIndex(t=>t<=now));
+      const hr = k=>({t:T[k], now:k===i0, p:d.hourly.precipitation_probability?.[k]??0, mm:d.hourly.precipitation?.[k]??0});
+      const next2 = [0,1,2].filter(k=>i0+k<T.length).map(k=>hr(i0+k)), next4 = [0,1,2,3].filter(k=>i0+k<T.length).map(k=>hr(i0+k));
+      weather.extra = {feel:d.current.apparent_temperature, hum:d.current.relative_humidity_2m, uv:d.hourly.uv_index?.[i0],
+        rain:rainText(next2,d.timezone), umbrella:next4.some(h=>h.p>=50||h.mm>=0.3)};
+      weather.extra.tip = adviceFor(weather.extra);
+      renderInfo();
+    }catch(e){ console.error(e); }
+    getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=us_aqi`).then(a=>{
+      if(id!==request || !weather || !weather.extra) return;
+      const v = a.current?.us_aqi; if(!Number.isFinite(v)) return;
+      weather.extra.aqi = v; weather.extra.tip = adviceFor(weather.extra); renderInfo();
+    }).catch(()=>{});
   }catch(e){
     if(id!==request) return;
-    weather = null; $('weather').textContent = '天氣暫時無法取得';
+    weather = null; $('weather').textContent = '天氣暫時無法取得'; $('info').textContent = '';
   }
   paint();
 }
@@ -338,7 +390,7 @@ function refresh(){
 
 function show(city){
   artKey = ''; picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
-  $('weather').textContent = ''; $('results').textContent = ''; $('q').value = '';
+  $('weather').textContent = ''; $('info').textContent = ''; $('results').textContent = ''; $('q').value = '';
   $('q').blur(); scrollTo(0,0);
   tick(); paint(); refresh();
 }
