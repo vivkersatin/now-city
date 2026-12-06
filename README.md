@@ -1,33 +1,136 @@
-# 此刻：時間、地點、天氣＋城市微縮模型
+# 此刻：時間、地點、天氣＋3D 微縮城市
 
-## 一、在 Windows 11 先看畫面（PowerShell）
+手機網頁，顯示現在的時間、所在地、天氣，以及一座會動的 3D 等角微縮城市（Three.js）。
+天氣、時間、白天黑夜都會反映在畫面上。網址：https://vivkersatin.github.io/now-city/
+
+## 一、功能
+
+**主畫面**
+- 目前位置（GPS）或搜尋的地點，顯示當地時間與天氣。
+- 天氣行下方：體感溫度、溼度、紫外線、空氣品質（AQI，圓點依等級變色）。
+- 未來兩小時有降雨時，多一行降雨時段；最下面一句建議，例如「帶傘，輕便衣物即可」。
+
+**「更多」面板**（點天氣下方的「更多 ▾」）
+- 日出、日落時間（當地時區）。
+- 未來三天預報。
+- 最愛地點：搜尋後在面板按「☆ 收藏」，最多 8 個，存在這支手機的瀏覽器裡。GPS 目前位置不能收藏。
+
+**搜尋**
+- **台灣 22 縣市**：除台北、台中、高雄、台南使用手工 12×12 模型外，其餘 18 縣市用 24×24 真實地形，山、海、湖依實際高度生成。
+- **國外城市**：約 100 個常用城市可直接用中文搜尋（如紐約、重慶、雪梨）。其他城市請用英文名。人口少於 3 萬的地方不做 3D。
+- **熱門景點**：29 個，如富士山、阿里山、玉山、日月潭、太魯閣、墾丁、大峽谷、聖母峰、馬丘比丘等，用真實座標與地形。
+- 紐約、巴黎、倫敦、東京為人工挑選的地標清單；其他國外城市由 AI 挑選地標後自動組裝，內容可能有誤，頁面會標示。
+- 3D 載入失敗時，會退回靜態圖或手工模型，不會空白。
+
+## 二、架構
+
+| 部分 | 位置 | 說明 |
+|---|---|---|
+| 網頁 | GitHub Pages | 純 HTML／JS，沒有建置步驟。每次開啟時在手機上現場繪製 3D。 |
+| Worker | Cloudflare Workers | `now-city-api`，提供地標與地形資料、靜態圖。 |
+| 儲存 | Cloudflare KV | `CITY_IMAGES`，每個地點的清單只算一次，之後所有人共用。 |
+| 外部服務 | Open-Meteo、BigDataCloud、Wikipedia | 天氣／高度／空氣品質、反查地名、地標座標與中文名。 |
+
+重點：
+- AI（Workers AI）只負責「國外城市挑哪些地標」，結果存進 KV；AI 不能上網，地標是否真的存在由 Worker 用維基百科驗證。
+- 台灣縣市與熱門景點不用 AI，座標寫死在 Worker 裡，只抓地形。
+- 地形來自 Open-Meteo Elevation API（Copernicus 90 公尺 DEM）。
+
+## 三、檔案結構（GitHub 儲存庫）
+
+    index.html          主頁
+    city.html           3D 場景頁（以 iframe 嵌入主頁）
+    engine.js           3D 引擎（相機、天氣、時間、動態物件）
+    cities/             各城市模型：kit.js（共用建物）、auto.js（自動組裝）、terrain.js（地形）、22 個台灣手工模型…
+    img/                靜態備用圖（webp）
+    README.md
+
+`sydney.html`、`taipei.html` 是樣品頁，可不上傳。
+
+## 四、在 Windows 11 先看畫面（PowerShell）
 解壓縮後，在資料夾裡開啟 PowerShell：
 
     py -m http.server 8000
 
 瀏覽器開 http://localhost:8000 。沒有 `py` 指令的話，改用 `python`。
+本機看畫面時，Worker 的功能仍會連到線上網址。
 
-## 二、部署到 GitHub Pages
-1. 登入 github.com，按右上角「+ → New repository」。
-2. 名稱例如 `now-city`，選 **Public**，按 Create repository。
-3. 按「uploading an existing file」，把 `index.html`、`README.md` 和整個 `img` 資料夾拖進去，按 Commit changes。
-4. 進 Settings → Pages，Source 選「Deploy from a branch」，Branch 選 `main`、資料夾 `/ (root)`，按 Save。
-5. 等幾分鐘，網址會是 `https://你的帳號.github.io/now-city/`
+## 五、部署網頁到 GitHub Pages
+1. 登入 github.com，新增 **Public** 儲存庫，例如 `now-city`。
+2. 按「uploading an existing file」，把上面「檔案結構」列出的檔案與資料夾拖進去（資料夾要保留，`cities/` 與 `img/` 都要上傳），按 Commit changes。
+3. Settings → Pages，Source 選「Deploy from a branch」，Branch 選 `main`、資料夾 `/ (root)`，按 Save。
+4. 等幾分鐘，網址是 `https://你的帳號.github.io/now-city/`。
+5. **之後更新**：只覆蓋有改的檔案，手機或瀏覽器按 Ctrl+F5（iPhone 可關掉分頁重開）。
 
-## 三、放到 iPhone 主畫面
-1. 用 Safari 開上面的網址，允許取得位置。
+## 六、部署 Worker（Cloudflare）
+需要 Node.js LTS（https://nodejs.org）。資料夾放 `worker.js`、`wrangler.jsonc`，在該資料夾開 PowerShell。指令用 `npx.cmd`，可避開 PowerShell 的指令碼限制。
+
+**第一次**
+
+    npx.cmd wrangler@latest login
+    npx.cmd wrangler@latest kv namespace create CITY_IMAGES
+
+- 若詢問是否自動寫入設定檔，選 No。
+- 把畫面上的 id 貼到 `wrangler.jsonc` 的 `kv_namespaces` 裡。
+- `vars.ALLOWED_ORIGIN` 要是你的 GitHub Pages 網域（例如 `https://vivkersatin.github.io`，結尾不加 `/`）。
+
+然後部署並設定管理密碼：
+
+    npx.cmd wrangler@latest deploy
+    npx.cmd wrangler@latest secret put ADMIN_KEY
+
+- 部署後會顯示網址，例如 `https://now-city-api.你的名稱.workers.dev`。
+- `ADMIN_KEY` 請輸入自己的長密碼，不要寫進任何檔案。
+
+最後在 `index.html` 找到 `const IMAGE_API = '...'`，填入 Worker 網址（結尾不加 `/`），上傳到 GitHub。
+
+**之後更新 Worker**：覆蓋 `worker.js`，再執行 `npx.cmd wrangler@latest deploy`。
+
+**可調整的變數**（`wrangler.jsonc` 的 `vars`）
+- `DAILY_LIMIT`：每天最多生成幾張 AI 圖（預設 30）。
+- `SPEC_LIMIT`：每天最多讓 AI 新生成幾個城市清單（預設 30）。台灣縣市與景點不受此限。
+- 來源檢查可被偽造，這些上限才是主要保護。
+
+## 七、重新生成某個地點（管理者）
+資料存在 KV，同一地點只算一次。要讓某個地點重算，用管理密碼強制重新生成（網址與密碼換成自己的）：
+
+    $h = @{"X-Admin-Key"="你的密碼"}
+    $b = [Text.Encoding]::UTF8.GetBytes('{"tw":"花蓮縣","force":true}')
+    Invoke-RestMethod -Method Post -Uri "https://你的網址/spec" -Headers $h -ContentType "application/json" -Body $b
+
+- 台灣縣市：`{"tw":"花蓮縣","force":true}`
+- 熱門景點：`{"poi":"fuji","force":true}`（代碼在 `worker.js` 的 `POIS`）
+- 其他城市：`{"id":"<地名資料庫編號>","force":true}`
+
+網頁最多可能一天後才換成新結果。
+
+## 八、新增內容
+
+**新增熱門景點**：在 `worker.js` 的 `POIS` 加一筆（代碼、時區、3 到 5 個「類型、名稱、緯度、經度」），再在 `index.html` 的 `POIS` 清單加上中文名、別名與座標，兩邊的代碼要一致。可用的類型有 spire、glass、crown、statue、bridge、park、dome、museum、clocktower、lattice、arch、church、stadium、castle、temple、pagoda、pyramid、mountain、needle、opera、colosseum、fountain、ruins、archbridge、twin、obelisk、balldome、lighthouse 等。
+
+**新增常用城市中文名**：在 `index.html` 的 `ALIAS` 加「中文:English:國碼」，空格用 `+`，例如 `重慶:Chongqing:CN`。
+
+**調整台灣縣市地標**：在 `worker.js` 的 `TW_SPECS` 修改，每項是「類型、中文名、維基百科英文標題」。改完部署，再用第七節強制重新生成該縣市。
+
+## 九、放到 iPhone 主畫面
+1. 用 Safari 開網址，允許取得位置。
 2. 按「分享」→「加入主畫面」。
-3. 之後點主畫面圖示開啟。第一次開啟可能會再詢問一次定位權限。
+3. 之後點主畫面圖示開啟。第一次可能再詢問一次定位權限。
 
 定位被拒絕時：設定 → 隱私權與安全性 → 定位服務，確認已開啟，Safari 網站設為「使用 App 期間」。
 
-## 四、新增縣市
-1. 把圖片放到 `img/`，例如 `tainan.webp`（透明背景）。
-2. 在 `index.html` 的 `CITIES` 加一行，代碼用 ISO 3166-2（台南是 `TW-TNN`）。
-3. 在 `NAMES` 加上「臺南市」「台南市」。
-4. 想要手動預覽按鈕，就在 `<nav>` 加一個 `<button data-city="tainan">台南</button>`。
+## 十、已知限制
+- 地形資料每格約 90 公尺：小河、運河看不出來；內陸湖（如日月潭）在資料中有海拔，是否呈現為水面要看實際效果。
+- 縣市尺度一格約 2 到 4 公里，房子只是意象，不是真實街道。
+- AI 挑選的國外城市地標可能不準；沒有對應造型的地標會用相近的形狀代替。
+- 台灣縣市的維基百科英文標題與景點座標為人工整理，個別點位可能有誤差，發現請回報。
+- 最愛地點存在瀏覽器本機，清除網站資料或換手機就會消失。
+- 空氣品質為 Open-Meteo 模型推估，與環境部測站可能有落差。
+- 免費額度用完時，新地點的生成會失敗並退回通用圖。
 
-## 使用限制
-- Open-Meteo 免費版限非商業用途，需標示來源（頁面下方已標示）。
-- BigDataCloud 免費定位轉地名服務，只能由使用者的裝置用「目前位置」直接呼叫。
-- 網頁不儲存位置，但經緯度會傳給上述兩個服務。
+## 十一、授權與資料來源
+- 天氣、高度、空氣品質：[Open-Meteo](https://open-meteo.com/)（CC BY 4.0，免費版限非商業用途，需標示來源，頁面下方已標示）。
+- 地名反查：BigDataCloud 免費服務，只能由使用者的裝置用「目前位置」直接呼叫。
+- 地標座標與名稱：維基百科。
+- 3D：[Three.js](https://threejs.org/)（MIT）。
+- 網頁不儲存位置；經緯度會傳給上述外部服務。
