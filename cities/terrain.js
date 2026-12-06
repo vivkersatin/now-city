@@ -6,7 +6,7 @@ export function validTerrain(spec){
 }
 
 export function buildTerrain(E, spec, makeParts){
-  const {THREE,M,box,sea,label,rnd,tree,building,movers,flyover,ferris,winMat,green,stone,white}=E;
+  const {THREE,M,box,sea,label,rnd,tree,building,movers,flyover,ferris,winMat,green,green2,stone,white}=E;
   const T=spec.terrain, N=T.n, H=T.h.slice(), cell=12/N;
   const wx=lon=>(T.east-lon)/(T.east-T.west)*12-6, wz=lat=>(lat-T.south)/(T.north-T.south)*12-6;
   const rock=M(0xb8a888), sand=M(0xe3cf9a), pave=E.pave;
@@ -34,7 +34,14 @@ export function buildTerrain(E, spec, makeParts){
   const PARTS=makeParts(E2);
 
   sea(0,0,12,12);
-  const ground=h=>h<=.5?null:.06+Math.min(.3,h/260);
+  for(let pass=0;pass<3;pass++){   // 只平滑陸地，讓山坡一格一格漸升，不要變成方塊懸崖
+    const src=H.slice();
+    for(let j=0;j<N;j++) for(let i=0;i<N;i++){ if(src[id(i,j)]<=.5) continue; let s=0,w=0;
+      for(let dj=-1;dj<=1;dj++) for(let di=-1;di<=1;di++){ const a=i+di,b=j+dj; if(a<0||b<0||a>=N||b>=N) continue; const v=src[id(a,b)]; if(v<=.5) continue; const k=di||dj?1:2; s+=v*k; w+=k; }
+      H[id(i,j)]=s/w; }
+  }
+  const hmax=Math.max(...H), top=hmax>1500?.7:hmax>400?.55:.3, scale=hmax>400?hmax:260;
+  const ground=h=>h<=.5?null:.06+Math.min(top,Math.pow(h/scale,.75)*top);
   const cellOf=(x,z)=>[Math.max(0,Math.min(N-1,Math.floor((x+6)/cell))),Math.max(0,Math.min(N-1,Math.floor((z+6)/cell)))];
   const heightAt=(x,z)=>{ const [i,j]=cellOf(x,z); return ground(H[id(i,j)]); };
 
@@ -63,9 +70,11 @@ export function buildTerrain(E, spec, makeParts){
     const shore=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>isWater(i+a,j+b)) && H[id(i,j)]<4;
     const y=shore?.06:ground(H[id(i,j)]);
     const park=parks.some(m=>Math.hypot(x-m.x,z-m.z)<m.r);
-    box(x,-.1,z,cell*.995,y+.1,cell*.995,shore?sand:park?green:pave);
+    const hh=H[id(i,j)], high=hh>=300;
+    box(x,-.1,z,cell*.995,y+.1,cell*.995,shore?sand:park?green:high?(hh>2200?stone:hh>1500?rock:green2):pave);
     box(x,-.1,z,cell,.08,cell,rock);
     if(solid.some(m=>Math.hypot(x-m.x,z-m.z)<m.r+cell*.55) || spans.some(m=>Math.hypot(x-m.x,z-m.z)<.5)) continue;
+    if(high){ for(let k=0;k<3;k++) tree(x+(rnd()-.5)*cell*.8,z+(rnd()-.5)*cell*.8,hh>1800?.0:.8,y); continue; }
     if(shore&&!park){ if(rnd()<.35) tree(x+(rnd()-.5)*cell*.6,z+(rnd()-.5)*cell*.6,.6,y); continue; }
     if(park){ for(let k=0;k<2;k++) tree(x+(rnd()-.5)*cell*.8,z+(rnd()-.5)*cell*.8,.65,y); continue; }
     const cbd=dense && Math.hypot(x-cx,z-cz)<2.6;

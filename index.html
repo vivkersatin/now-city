@@ -165,9 +165,9 @@ addEventListener('message', e=>{
     $('stage').classList.add('is3d'); document.body.classList.add('show3d');
   }
 });
-function showImage(src, ai){
+function showImage(src, ai, still=false){
   const key = src.startsWith('img/') ? src.slice(4,-5) : '';
-  use3D(MODELS.has(key) ? key : null);
+  use3D(!still && MODELS.has(key) ? key : null);
   const img = $('city');
   img.classList.toggle('ai', ai);
   if(img.getAttribute('src')!==src) img.src = src;
@@ -210,6 +210,20 @@ async function model(params, name){
   if(artKey!==id) return;
   use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name})));
   $('note').textContent = d.curated ? '' : 'AI 挑選地標、自動組裝，內容可能有誤';
+}
+/* 台灣縣市：優先用 Worker 準備的 24×24 地形版；取不到就退回手工 12×12 模型 */
+async function showCounty(c){
+  const id = 'tw:'+c.key; artKey = id;
+  $('note').textContent = '';
+  if(!IMAGE_API){ showImage(`img/${c.key}.webp`, false); return; }
+  const q = 'tw='+c.name, same = frame && frame.dataset.key==='auto:'+q;
+  if(!same) showImage(`img/${c.key}.webp`, false, true);   // 先放靜態圖，不先載入舊模型
+  if(!specs.has(q)){ const job = fetchSpec({tw:c.name}); specs.set(q, job); job.catch(()=>specs.delete(q)); }
+  try{
+    const d = await specs.get(q);
+    if(artKey!==id) return;
+    use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name:c.name})));
+  }catch(e){ if(artKey===id) showImage(`img/${c.key}.webp`, false); }
 }
 /* 沒有 3D 的地點：向 Worker 取圖，沒有就生成 */
 async function art(spec, name){
@@ -262,7 +276,7 @@ async function loadPlace(lat,lon,id){
     const names = [d.principalSubdivision, d.city, d.locality].filter(Boolean);
     const code = CITIES[d.principalSubdivisionCode] ? d.principalSubdivisionCode : names.map(n=>NAMES[n]).find(Boolean);
     $('place').textContent = [...new Set(names)].join(' ') || '目前位置';
-    if(code){ setImage(CITIES[code].key); $('note').textContent = ''; return; }
+    if(code){ showCounty(CITIES[code]); return; }
     const label = $('place').textContent, tw = county(names);
     let spec = tw ? {tw:tw.name} : null;
     if(!spec && IMAGE_API && d.countryCode && d.countryCode!=='TW'){
@@ -287,7 +301,7 @@ function refresh(){
   if(picked){
     const c = CITIES[picked.code];
     $('place').textContent = picked.name;
-    if(c){ setImage(c.key); $('note').textContent = ''; }
+    if(c){ showCounty(c); }
     else if(IMAGE_API && picked.geoId) model({id:picked.geoId}, picked.name);
     else art({tw:picked.name}, picked.name);
     loadWeather(picked.lat,picked.lon,id); return;
