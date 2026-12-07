@@ -50,6 +50,7 @@ small a{color:inherit}
     <button data-mode="apocalypse">☄️ 末日浩劫</button>
     <button data-mode="godzilla">🦖 哥吉拉熱線</button>
     <button data-mode="sage">✨ 大賢者再臨</button>
+    <button data-mode="combo">💥 複合攻擊</button>
     <button id="resetBtn">🔄 重置城市</button>
   </div>
   <small>單指旋轉、雙指縮放 · <a href="./">回到「此刻」主頁</a></small>
@@ -521,6 +522,8 @@ function flashScreen(color='#fff', opacity=.7){ const el = $('flash'); el.style.
 /* ---------- 災難狀態 ---------- */
 const DURATION = 30;
 let mode = null, elapsed = 0, sageT = 0, glow = 0, glowTo = 0;
+const has = m => mode === m || mode === 'combo';
+let tmrZ = 0, tmrM = 0;
 let zombies = [], meteors = [], godz = null, beam = null, sage = null, tmr = 0, tmr2 = 0;
 const dummyV = new THREE.Vector3();
 
@@ -548,21 +551,28 @@ function makeZombie(){
   return g;
 }
 
+function spawnZombies(n){
+  for(let i=0;i<n;i++){
+    const z = makeZombie(), a = Math.random()*6.283, d = 20+Math.random()*5;
+    const tx = rand(5), tz = rand(5), runner = Math.random() < .18;
+    z.position.set(Math.cos(a)*d, 0, Math.sin(a)*d);
+    z.userData.v = {tx,tz,sp:(runner?1.5:.55)+Math.random()*.4,ph:Math.random()*6.28,wob:rand(.25),runner,delay:Math.random()*5};
+    z.visible = false; dyn.add(z); zombies.push(z);
+  }
+}
 function startDisaster(next){
-  clearFX(); mode = next; elapsed = 0; tmr = tmr2 = 0;
+  clearFX(); mode = next; elapsed = 0; tmr = tmr2 = tmrZ = tmrM = 0;
   document.body.classList.add('dark'); $('barWrap').classList.add('active');
   document.querySelector(`#btns button[data-mode="${mode}"]`)?.setAttribute('aria-pressed','true');
   controls.autoRotate = true;
-  if(mode === 'zombie'){
+  if(mode === 'combo'){
+    $('status').textContent = '💥 複合攻擊：殭屍、隕石、哥吉拉同時來襲！';
+    setEnv(0x22090f,0xa04a8a,.7,0xff5a2a,1.3,.014); starTo = .8; glowTo = .4; flashScreen('#ff2a10',.5);
+    spawnZombies(60); godz = buildGodzilla(); dyn.add(godz.g);
+  } else if(mode === 'zombie'){
     $('status').textContent = '🧟 警告：未知病毒擴散，殭屍群正在包圍城市！';
     setEnv(0x14261c,0x4c8a5e,.8,0x7fc08c,.85,.016); starTo = .9; glowTo = .35;
-    for(let i=0;i<90;i++){
-      const z = makeZombie(), a = Math.random()*6.283, d = 20+Math.random()*5;
-      const tx = rand(5), tz = rand(5), runner = Math.random() < .18;
-      z.position.set(Math.cos(a)*d, 0, Math.sin(a)*d);
-      z.userData.v = {tx,tz,sp:(runner?1.5:.55)+Math.random()*.4,ph:Math.random()*6.28,wob:rand(.25),runner,delay:Math.random()*5};
-      z.visible = false; dyn.add(z); zombies.push(z);
-    }
+    spawnZombies(90);
   } else if(mode === 'apocalypse'){
     $('status').textContent = '☄️ 末日浩劫：隕石雨來襲，城市面臨毀滅！';
     setEnv(0x2a0a08,0xa23ae0,.7,0xff5a1a,1.5,.012); starTo = .6; glowTo = .5; flashScreen('#ff3300',.45);
@@ -730,7 +740,7 @@ function tick(now){
   if(mode){
     elapsed += dt; $('bar').style.width = (Math.min(elapsed/DURATION,1)*100).toFixed(1)+'%';
     boomBase = 0;
-    if(mode === 'zombie'){
+    if(has('zombie')){
       glowTo = .3; winMat.emissiveIntensity = (Math.random()<.2 ? 1.1 : .3);
       boomBase = 1.6+Math.sin(T*6)*1.6; boom.color.set(0xff2a2a); boom.position.set(0,6,0);
       let cx = 0, cz = 0, n = 0;
@@ -747,10 +757,11 @@ function tick(now){
         if(Math.abs(z.position.x) < 6.4 && Math.abs(z.position.z) < 6.4){ d.t = (d.t||0)-dt; if(d.t <= 0){ d.t = .25; destroyAt(z.position.x,z.position.z,.5,.3,{gentle:true,style:'toxic'}); } }
         cx += z.position.x; cz += z.position.z; n++;
       }
-      tmr -= dt; if(tmr <= 0 && n){ tmr = .1; const z = zombies[(Math.random()*zombies.length)|0]; if(z.visible) emit(false, z.position.x, .1, z.position.z, rand(.15), rand(.25,.5), rand(.15), .5, 1.9, 2.4, pick([0x5a9a63,0x3f7a4a,0x74b27d]), .5, 0, .2); }
+      tmrZ -= dt; if(tmrZ <= 0 && n){ tmrZ = .1; const z = zombies[(Math.random()*zombies.length)|0]; if(z.visible) emit(false, z.position.x, .1, z.position.z, rand(.15), rand(.25,.5), rand(.15), .5, 1.9, 2.4, pick([0x5a9a63,0x3f7a4a,0x74b27d]), .5, 0, .2); }
       $('status').textContent = elapsed<5 ? '🧟 警告：未知病毒擴散，殭屍群正在包圍城市！' : elapsed<20 ? '🧟 殭屍湧入市區，建築接連淪陷！' : '🧟 整座城市已被感染……';
-    } else if(mode === 'apocalypse'){
-      tmr -= dt; if(tmr <= 0 && elapsed < 26){ tmr = rand(.18,.42)*(elapsed<3?1.7:1); spawnMeteor(); }
+    }
+    if(has('apocalypse')){
+      tmrM -= dt; if(tmrM <= 0 && elapsed < 26){ tmrM = rand(.18,.42)*(elapsed<3?1.7:1)*(mode==='combo'?1.5:1); spawnMeteor(); }
       for(let i=meteors.length-1;i>=0;i--){ const m = meteors[i]; m.age += dt;
         m.grp.position.addScaledVector(m.v, dt); m.core.rotation.x += dt*3; m.core.rotation.y += dt*2;
         m.ring.material.opacity = .45+Math.sin(m.age*18)*.35;
@@ -763,10 +774,13 @@ function tick(now){
           dyn.remove(m.grp); dyn.remove(m.ring); m.ring.material.dispose(); meteors.splice(i,1);
         } }
       $('status').textContent = elapsed<4 ? '☄️ 末日浩劫：隕石雨來襲，城市面臨毀滅！' : elapsed<24 ? '☄️ 火球不斷墜落，城市陷入火海！' : '☄️ 餘燼仍在燃燒……';
-    } else if(mode === 'godzilla' && godz){
+    }
+    if(has('godzilla') && godz){
       if(!beam){ beam = makeBeam(); }
       godzUpdate(dt);
-    } else if(mode === 'sage' && sage){ sageUpdate(dt); }
+    }
+    if(mode === 'sage' && sage){ sageUpdate(dt); }
+    if(mode === 'combo') $('status').textContent = elapsed<6 ? '💥 複合攻擊：殭屍、隕石、哥吉拉同時來襲！' : elapsed<24 ? '💥 三種災難同時肆虐，城市全面淪陷！' : '💥 一片焦土……';
     if(mode !== 'sage'){ const pct = Math.round(kills/Math.max(1,U.length)*100); maxPct = Math.max(maxPct,pct); $('stat').textContent = `🏚️ 毀壞率 ${pct}%　🔥 火點 ${fires.length}`; } else $('stat').textContent = `✨ 魔力 ${Math.round(Math.min(100,elapsed/20*100))}%`;
     if(elapsed >= DURATION){ const m = mode; mode = null; const pct = maxPct; clearFX(); flashScreen('#ffffff',.5);
       $('status').textContent = m==='sage' ? '✅ 天地重塑完成，城市恢復平靜' : `✅ 30 秒災難結束，城市已恢復平靜（最高毀壞率 ${pct}%）`; }
