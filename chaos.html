@@ -616,7 +616,7 @@ function clearFX(){
   shakeAmt = 0; boom.intensity = 0; boomBase = 0; anyCast = false; idleT = 0; script = null; envKeyNow = ''; zk = 0; maxPct = 0;
   resetUnits(); dayEnv(); starTo = 0; glowTo = 0; winMat.emissiveIntensity = 0;
   document.body.classList.remove('dark'); $('barWrap').classList.remove('active'); $('bar').style.width = '0%'; $('stat').textContent = '';
-  controls.autoRotate = false; syncButtons();
+  controls.autoRotate = false; camAuto = false; syncButtons();
 }
 function syncButtons(){
   document.querySelectorAll('#btns button[data-mode]').forEach(b => b.setAttribute('aria-pressed', FXS[b.dataset.mode] ? 'true' : 'false'));
@@ -877,7 +877,7 @@ function castFx(name){
   anyCast = true; idleT = 0; document.body.classList.add('dark'); $('barWrap').classList.add('active'); controls.autoRotate = true;
   if(name === 'zombie'){ if(FXS.zombie){ FXS.zombie.t = 0; spawnZombies(40); } else { FXS.zombie = {t:0, dur:DUR.zombie, msg:''}; spawnZombies(80); } }
   else if(name === 'meteor'){ if(FXS.meteor) FXS.meteor.t = 0; else { FXS.meteor = {t:0, dur:DUR.meteor, msg:''}; flashScreen('#ff3300',.35); } }
-  else if(name === 'godzilla'){ if(FXS.godzilla) return; godz = buildGodzilla(); godz.g.position.set(-13,-6.8,0); dyn.add(godz.g); beam = makeBeam(); FXS.godzilla = {t:0, dur:DUR.godzilla, msg:''}; }
+  else if(name === 'godzilla'){ if(FXS.godzilla) return; camAuto = true; godz = buildGodzilla(); godz.g.position.set(-13,-6.8,0); dyn.add(godz.g); beam = makeBeam(); FXS.godzilla = {t:0, dur:DUR.godzilla, msg:''}; }
   else if(name === 'sage'){ castSage(); }
   syncButtons();
 }
@@ -907,10 +907,17 @@ document.querySelectorAll('#btns button[data-mode]').forEach(b => b.addEventList
 $('comboBtn').addEventListener('click', () => { if(script){ script = null; syncButtons(); return; } clearFX(); script = {t:0, i:0}; anyCast = true; $('barWrap').classList.add('active'); syncButtons(); });
 $('resetBtn').addEventListener('click', () => { clearFX(); $('status').textContent = '城市已重置，可任意順序施放災難'; });
 
-let last = performance.now(), T = 0, firstFrame = true;
+let last = performance.now(), T = 0, firstFrame = true, camAuto = false; const _tg = new THREE.Vector3(), _off = new THREE.Vector3();
+controls.addEventListener('start', () => { camAuto = false; });
 function tick(now){
   const dt = Math.max(0, Math.min((now-last)/1000, .05)); last = now; T += dt;
   controls.update();
+  if(camAuto){   // 哥吉拉出場時自動把鏡頭拉遠、移向戰場，確保看得到光束
+    const want = godz && !godz.dead ? _tg.set(-4,1.5,0) : _tg.set(0,.6,0), k = 1-Math.exp(-dt*1.2);
+    const off = _off.copy(camera.position).sub(controls.target); const L = off.length();
+    controls.target.lerp(want, k); off.setLength(mathLerp(L, godz && !godz.dead ? Math.max(L,60) : L, k));
+    camera.position.copy(controls.target).add(off);
+  }
   for(const f of movers) f(T);
   boomBase = 0; glowTo = 0;
   if(script){ script.t += dt; while(script.i < SCRIPT.length && script.t >= SCRIPT[script.i][0]){ castFx(SCRIPT[script.i][1]); script.i++; }
