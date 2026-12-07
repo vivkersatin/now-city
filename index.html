@@ -466,9 +466,14 @@ function show(city){
   $('q').blur(); scrollTo(0,0);
   if(city && Number.isFinite(city.lat) && Number.isFinite(city.lon)){
     const u = new URL(location.href);
+    for(const k of ['lat','lon','name','k','g','p']) u.searchParams.delete(k);
     u.searchParams.set('lat', city.lat.toFixed(4));
     u.searchParams.set('lon', city.lon.toFixed(4));
     if(city.name) u.searchParams.set('name', city.name);
+    // 地點的身分也記進網址，重新整理後才知道要用哪種 3D（縣市、景點、國外城市）
+    if(city.code) u.searchParams.set('k', city.code);
+    if(city.poi) u.searchParams.set('p', city.poi);
+    if(city.geoId) u.searchParams.set('g', city.geoId);
     history.replaceState(null, '', u);
   }else if(!city){
     history.replaceState(null, '', location.pathname);
@@ -671,9 +676,11 @@ setInterval(()=>{ if(!document.hidden) refresh(); }, 10*60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && Date.now()-fetchedAt>2*60000) refresh(); });
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 const urlParams = new URLSearchParams(location.search);
-const pLat = parseFloat(urlParams.get('lat')), pLon = parseFloat(urlParams.get('lon')), pName = urlParams.get('name');
+const pLat = parseFloat(urlParams.get('lat')), pLon = parseFloat(urlParams.get('lon')), pName = (urlParams.get('name')||'').slice(0,60);
+const pK = urlParams.get('k'), pG = Number(urlParams.get('g')), pP = urlParams.get('p');
 if(Number.isFinite(pLat) && Number.isFinite(pLon) && pName){
-  show({lat:pLat, lon:pLon, name:pName, label:pName});
+  show({lat:pLat, lon:pLon, name:pName, label:pName,
+    ...(pK && CITIES[pK] ? {code:pK} : {}), ...(Number.isInteger(pG) && pG>0 ? {geoId:pG} : {}), ...(pP && /^[a-z]{2,20}$/.test(pP) ? {poi:pP} : {})});
 }else{
   paint(); refresh();
 }

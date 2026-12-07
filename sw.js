@@ -1,5 +1,6 @@
-// Service Worker：快取核心靜態資源，採用 Stale-While-Revalidate 策略
-const CACHE_NAME = 'now-city-v1';
+// Service Worker：預先快取核心檔案，離線時還能開啟外殼。
+// 程式與頁面「先連網路、失敗才用快取」，這樣更新後重新整理一次就會拿到新版；圖片則先用快取、背景更新。
+const CACHE_NAME = 'now-city-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -31,20 +32,20 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
-  // 只快取同源靜態資源，外部 API（Open-Meteo、Worker 等）直接走網路
+  // 只處理同源靜態資源；外部 API（Open-Meteo、Worker 等）直接走網路
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.open(CACHE_NAME).then(cache =>
-      cache.match(req).then(cached => {
-        const fetched = fetch(req).then(res => {
-          if (res && res.ok) cache.put(req, res.clone());
-          return res;
-        }).catch(() => cached);
-        return cached || fetched;
-      })
-    )
-  );
+  // 快取用「不含查詢字串」的網址，避免每個搜尋地點都多存一份 index.html
+  const key = new Request(url.origin + url.pathname);
+  const isImage = url.pathname.includes('/img/');
+  event.respondWith(caches.open(CACHE_NAME).then(async cache => {
+    const cached = await cache.match(key);
+    const fetched = fetch(req).then(res => {
+      if (res && res.ok && res.status === 200) cache.put(key, res.clone());
+      return res;
+    });
+    if (isImage) { if (cached) { fetched.catch(() => {}); return cached; } return fetched; }
+    return fetched.catch(() => cached || Response.error());
+  }));
 });
