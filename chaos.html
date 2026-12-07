@@ -240,6 +240,8 @@ function destroyAt(x, z, radius = 1.8, power = 1){
     }
   }
 }
+
+function spawnSmoke(x, y, z, color = 0x333333, count = 6){
   const mat = new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.75});
   for(let i = 0; i < count; i++){
     const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18 + Math.random() * 0.25, 0), mat.clone());
