@@ -101,16 +101,16 @@ document.body.prepend(renderer.domElement);
 const world = new THREE.Scene();
 const SKY = 0xa9cdea;
 world.background = new THREE.Color(SKY);
-world.fog = new THREE.FogExp2(SKY, 0.0075);
+world.fog = new THREE.FogExp2(SKY, 0.0055);
 
 const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 300);
-camera.position.set(Math.max(24, 24*(844/Math.max(innerHeight,1))**0*(innerWidth<600?1.25:1)), innerWidth<600?27:19, innerWidth<600?30:24);
+camera.position.set(innerWidth<600?42:32, innerWidth<600?35:26, innerWidth<600?40:30);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0.6, 0);
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minDistance = 6;
-controls.maxDistance = 70;
+controls.maxDistance = 120;
 controls.autoRotateSpeed = 0.9;
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
@@ -120,9 +120,9 @@ const sun = new THREE.DirectionalLight(0xfff4e0, 1.6);
 sun.position.set(12, 20, 9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.near = 2; sun.shadow.camera.far = 60;
-sun.shadow.camera.left = -15; sun.shadow.camera.right = 15;
-sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -15;
+sun.shadow.camera.near = 2; sun.shadow.camera.far = 90;
+sun.shadow.camera.left = -22; sun.shadow.camera.right = 22;
+sun.shadow.camera.top = 22; sun.shadow.camera.bottom = -22;
 sun.shadow.bias = -0.0006;
 world.add(sun);
 const boom = new THREE.PointLight(0xff8a30, 0, 30, 1.5);
@@ -279,71 +279,15 @@ function city_build(){
 }
 for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
 
-/* ============ 城市外圍：小島、郊區、森林、丘陵、海（讓地圖大很多） ============ */
-{
-  let sd = 77; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const grass = M(0x82b064), sand = M(0xe5d5a6), sea2 = M(0x3a86a8, {roughness:.2, metalness:.25, flatShading:false});
-  const R = 27;
-  cyl(0,-.62,0,R+3.4,R+4,.4,sea2,64);                       // 淺海
-  cyl(0,-.7,0,140,140,.2,sea2,48);                          // 外海
-  cyl(0,-.5,0,R+1.6,R+2.4,.4,sand,64);                      // 沙灘
-  cyl(0,-.45,0,R,R+.5,.45,grass,64);                        // 草地（頂面 y=0）
-  const dirt = M(0xb99a6b), ridge = [M(0x6f9a58), M(0x5f8a4c), M(0x7aa35f)], rock = M(0x9b968a);
-  const inCity = (x,z,m=0) => Math.abs(x) < 6.4+m && Math.abs(z) < 6.4+m;
-  // 道路
-  for(const [ax,az] of [[1,0],[0,1]]) for(const s of [-1,1]) for(let t = 6.1; t < R-.4; t += 1){
-    const x = ax ? s*t : 0, z = az ? s*t : 0;
-    box(x,0,z,ax?1:.55,.022,ax?.55:1,road_);
-    if(Math.floor(t)%2) box(x,.024,z,ax?.35:.04,.004,ax?.04:.35,white);
-  }
-  // 農田
-  const crops = [M(0xd9b94f), M(0x9cc25a), M(0xc98f4a), M(0x78a84a)];
-  for(let k = 0; k < 14; k++){
-    const a = rr()*6.283, r = 10 + rr()*11, x = Math.cos(a)*r, z = Math.sin(a)*r;
-    if(Math.abs(x) < 7 || Math.abs(z) < 7) continue;
-    for(let q = 0; q < 3; q++) box(x+(q-1)*.52, 0, z, .46, .02, 1.6+rr(), crops[(k+q)%4], a);
-  }
-  // 丘陵
-  for(let k = 0; k < 22; k++){
-    const a = k/22*6.283 + rr()*.25, r = 17 + rr()*8, h = 1.4 + rr()*3.2, rad = 1.8 + rr()*2.2;
-    const x = Math.cos(a)*r, z = Math.sin(a)*r;
-    mountain(x, z, rad, h, h > 3.2 ? rock : ridge[k%3]);
-    if(h > 3.6){ const sn = new THREE.ConeGeometry(rad*.32, h*.3, 9); put(sn, white, x, h*.86, z); }
-  }
-  // 森林（靜態合併）
-  forceStatic = true;
-  const treeAt = (x,z,s) => { cyl(x,0,z,.03*s,.045*s,.2*s,brown,5); ball(x,.3*s,z,.17*s,rr()<.5?green:green2); cyl(x,.28*s,z,0,.17*s,.34*s,green,6); };
-  for(let k = 0; k < 340; k++){
-    const a = rr()*6.283, r = 7.5 + rr()*18, x = Math.cos(a)*r, z = Math.sin(a)*r;
-    if(inCity(x,z,.4) || Math.abs(x) < .6 || Math.abs(z) < .6) continue;
-    treeAt(x, z, .9 + rr()*.9);
-  }
-  forceStatic = false;
-  // 郊區房屋（可被破壞）
-  const wall = [0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xe4d3a1,0xa9bccb], rf = [M(0xb4402f), M(0x8a5a44), M(0x45546b)];
-  const clusters = [[9.5,9.5],[-10,8.5],[10.5,-9.5],[-9,-10.5],[0,-12.5],[13.5,.5],[-14,-.8],[1,13.6]];
-  for(const [cx,cz] of clusters) for(let k = 0; k < 7; k++){
-    const x = cx + (rr()-.5)*5.2, z = cz + (rr()-.5)*4.4;
-    if(inCity(x,z,.6) || Math.abs(x) < .7 || Math.abs(z) < .7) continue;
-    const w = .3 + rr()*.2, h = .2 + rr()*.2, d = .28 + rr()*.15;
-    box(x,0,z,w,h,d,M(wall[(rr()*wall.length)|0]));
-    roof(x,h,z,w*1.15,.18,d*1.15,rf[(rr()*3)|0]);
-    if(rr() < .55) treeAt0(x+.35, z+.2);
-  }
-  function treeAt0(x,z){ cyl(x,0,z,.03,.045,.2,brown,5); ball(x,.3,z,.17,green2); }
-  // 路燈塔 / 風車（遠景裝飾）
-  for(let k = 0; k < 5; k++){
-    const a = 1 + k*1.25, r = 21 + rr()*3, x = Math.cos(a)*r, z = Math.sin(a)*r;
-    cyl(x,0,z,.04,.07,1.1,white,6); const bl = new THREE.Group(); bl.position.set(x,1.1,z);
-    for(let q = 0; q < 3; q++){ const b = new THREE.Mesh(new THREE.BoxGeometry(.05,.62,.02), white); b.position.y=.3; const pv = new THREE.Group(); pv.rotation.z = q*2.094; pv.add(b); bl.add(pv); }
-    scene.add(bl); movers.push(t => { bl.rotation.z = t*.8 + k; });
-  }
-}
-
-/* ============ 合併：靜態物件一次畫、可破壞物件以「小區塊」為單位 ============ */
+/* ============ 合併中央城市 ============ */
+const PER = 13;                                  // 3×3 城市的間距
+const OFFS = []; for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) if(a||b) OFFS.push([a*PER,b*PER]);
+const centerStatic = [];
 for(const {mat,list} of Object.values(bins)){
-  const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = mesh.receiveShadow = true; cityGroup.add(mesh);
+  const geo = mergeGeometries(list); centerStatic.push({mat,geo});
+  const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; cityGroup.add(mesh);
 }
+for(const k of Object.keys(bins)) delete bins[k];
 const U = [];   // 可破壞單位
 for(const u of cellMap.values()){
   let minY = 1e9; for(const p of u.parts) minY = Math.min(minY, p.geo.boundingBox.min.y);
@@ -354,7 +298,72 @@ for(const u of cellMap.values()){
   const meshes = [];
   for(const [mat, list] of byMat){ const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = true; m.userData.orig = mat; g.add(m); meshes.push(m); }
   cityGroup.add(g);
-  U.push({g, meshes, ox:cx, oy:minY, oz:cz, st:0, vx:0,vy:0,vz:0, rx:0,rz:0, t:0, lean:0, k:1, ph:Math.random()*6.28});
+  U.push({g, meshes, ox:cx, oy:minY, oz:cz, st:0, vx:0,vy:0,vz:0, rx:0,rz:0, t:0, lean:0, k:1, ph:Math.random()*6.28, rad:0});
+}
+/* ============ 複製成 3×3：周圍 8 座城市（靜態建物一次畫、可破壞部分以大區塊為單位） ============ */
+{
+  const centerUnits = U.slice();
+  for(const {mat,geo} of centerStatic){
+    const parts = OFFS.map(([x,z]) => geo.clone().translate(x,0,z));
+    const m = new THREE.Mesh(mergeGeometries(parts), mat); m.receiveShadow = true; cityGroup.add(m);
+  }
+  const BS = 6, buckets = new Map();
+  for(const u of centerUnits) for(const [ox,oz] of OFFS){
+    const wx = u.ox+ox, wz = u.oz+oz, ci = Math.floor(wx/BS), cj = Math.floor(wz/BS), k = ci+','+cj;
+    (buckets.get(k) || buckets.set(k,{ci,cj,items:[]}).get(k)).items.push({u,ox,oz});
+  }
+  for(const b of buckets.values()){
+    const ccx = (b.ci+.5)*BS, ccz = (b.cj+.5)*BS; let minY = 1e9; for(const it of b.items) minY = Math.min(minY, it.u.oy);
+    const g = new THREE.Group(); g.position.set(ccx, minY, ccz); const byMat = new Map();
+    for(const it of b.items) for(const mesh of it.u.meshes){
+      const geo = mesh.geometry.clone().translate(it.u.ox+it.ox-ccx, it.u.oy-minY, it.u.oz+it.oz-ccz);
+      (byMat.get(mesh.userData.orig) || byMat.set(mesh.userData.orig, []).get(mesh.userData.orig)).push(geo);
+    }
+    const meshes = [];
+    for(const [mat,list] of byMat){ const m = new THREE.Mesh(mergeGeometries(list), mat); m.receiveShadow = true; m.userData.orig = mat; g.add(m); meshes.push(m); }
+    cityGroup.add(g);
+    U.push({g, meshes, ox:ccx, oy:minY, oz:ccz, st:0, vx:0,vy:0,vz:0, rx:0,rz:0, t:0, lean:0, k:1, ph:Math.random()*6.28, rad:3.2});
+  }
+}
+
+/* ============ 外圍：大島、道路網格、森林、丘陵、海 ============ */
+{
+  let sd = 77; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  forceStatic = true;
+  const grass = M(0x82b064), sand = M(0xe5d5a6), sea2 = M(0x3a86a8, {roughness:.2, metalness:.25, flatShading:false});
+  const R = 44;
+  cyl(0,-.62,0,R+4,R+4.8,.4,sea2,72); cyl(0,-.7,0,220,220,.2,sea2,48);
+  cyl(0,-.5,0,R+1.8,R+2.6,.4,sand,72); cyl(0,-.45,0,R,R+.5,.45,grass,72);
+  const L = R*.93;
+  for(const c of [-19.5,-6.5,6.5,19.5]){ box(c,0,0,.9,.022,L*2,road_); box(0,0,c,L*2,.022,.9,road_); }
+  const rockM = M(0x9b968a), ridge = [M(0x6f9a58), M(0x5f8a4c), M(0x7aa35f)];
+  for(let k = 0; k < 30; k++){
+    const a = k/30*6.283 + rr()*.2, r = 31 + rr()*10, h = 2 + rr()*4.5, rad = 2.4 + rr()*2.6, x = Math.cos(a)*r, z = Math.sin(a)*r;
+    mountain(x, z, rad, h, h > 4.2 ? rockM : ridge[k%3]);
+    if(h > 4.4) put(new THREE.ConeGeometry(rad*.3, h*.3, 9), white, x, h*.86, z);
+  }
+  const crops = [M(0xd9b94f), M(0x9cc25a), M(0xc98f4a), M(0x78a84a)];
+  for(let k = 0; k < 22; k++){
+    const a = rr()*6.283, r = 23 + rr()*12, x = Math.cos(a)*r, z = Math.sin(a)*r;
+    if(Math.max(Math.abs(x),Math.abs(z)) < 21.5) continue;
+    for(let q = 0; q < 3; q++) box(x+(q-1)*.55, 0, z, .48, .02, 1.8+rr(), crops[(k+q)%4], a);
+  }
+  const treeAt = (x,z,s) => { cyl(x,0,z,.03*s,.045*s,.2*s,brown,5); ball(x,.3*s,z,.17*s,rr()<.5?green:green2); cyl(x,.28*s,z,0,.17*s,.34*s,green,6); };
+  for(let k = 0; k < 700; k++){
+    const a = rr()*6.283, r = 20 + rr()*21, x = Math.cos(a)*r, z = Math.sin(a)*r;
+    if(Math.max(Math.abs(x),Math.abs(z)) < 21 || [-19.5,-6.5,6.5,19.5].some(c => Math.abs(x-c) < .9 || Math.abs(z-c) < .9)) continue;
+    treeAt(x, z, 1 + rr()*1);
+  }
+  forceStatic = false;
+  for(let k = 0; k < 6; k++){
+    let x, z; do { const a = 1+k*1.05+rr()*.3, r = 24+rr()*8; x = Math.cos(a)*r; z = Math.sin(a)*r; } while(Math.max(Math.abs(x),Math.abs(z)) < 21.5);
+    forceStatic = true; cyl(x,0,z,.04,.07,1.1,white,6); forceStatic = false;
+    const bl = new THREE.Group(); bl.position.set(x,1.1,z);
+    for(let q = 0; q < 3; q++){ const b = new THREE.Mesh(new THREE.BoxGeometry(.05,.62,.02), white); b.position.y=.3; const pv = new THREE.Group(); pv.rotation.z = q*2.094; pv.add(b); bl.add(pv); }
+    scene.add(bl); movers.push(t => { bl.rotation.z = t*.8 + k; });
+  }
+  for(const {mat,list} of Object.values(bins)){ const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.receiveShadow = true; cityGroup.add(mesh); }
+  for(const k of Object.keys(bins)) delete bins[k];
 }
 const FLOOD = [...(typeof floodlit !== 'undefined' ? floodlit : [])];
 const setGlow = v => { for(const [m,c,k] of FLOOD) m.emissiveIntensity = k*v; };
@@ -467,8 +476,8 @@ function setStyle(u, style){ for(const m of u.meshes) m.material = style ? varia
 function destroyAt(x, z, radius=1.8, power=1, o={}){
   let n = 0;
   for(const u of U){ if(u.st !== 0) continue;
-    const dx = u.ox-x, dz = u.oz-z, dist = Math.hypot(dx,dz); if(dist >= radius) continue;
-    const f = (1-dist/radius)*power; n++; kills++; u.style = o.style || 'burn';
+    const dx = u.ox-x, dz = u.oz-z, dist = Math.hypot(dx,dz), rr_ = radius + u.rad; if(dist >= rr_) continue;
+    const f = (1-dist/rr_)*power; n++; kills++; u.style = o.style || 'burn';
     if(f > .5 && !o.gentle){
       u.st = 1; const inv = 1/(dist||1);
       u.vx = dx*inv*f*2.6 + rand(.6); u.vz = dz*inv*f*2.6 + rand(.6); u.vy = f*4 + Math.random()*1.6; u.rx = rand(4); u.rz = rand(4);
@@ -513,10 +522,10 @@ const easeIn = t => t*t*(3-2*t);
 function resetUnits(){ for(const u of U){ u.st = 0; u.g.position.set(u.ox,u.oy,u.oz); u.g.rotation.set(0,0,0); u.g.scale.set(1,1,1); setStyle(u, null); } kills = 0; }
 
 /* 天色（平滑過渡） */
-const envNow = {bg:new THREE.Color(SKY), hc:new THREE.Color(0xdff0ff), sc:new THREE.Color(0xfff4e0), hi:1.15, si:1.6, fd:.0075};
-const envTo = {bg:new THREE.Color(SKY), hc:new THREE.Color(0xdff0ff), sc:new THREE.Color(0xfff4e0), hi:1.15, si:1.6, fd:.0075};
+const envNow = {bg:new THREE.Color(SKY), hc:new THREE.Color(0xdff0ff), sc:new THREE.Color(0xfff4e0), hi:1.15, si:1.6, fd:.0055};
+const envTo = {bg:new THREE.Color(SKY), hc:new THREE.Color(0xdff0ff), sc:new THREE.Color(0xfff4e0), hi:1.15, si:1.6, fd:.0055};
 function setEnv(bg,hc,hi,sc,si,fd){ envTo.bg.set(bg); envTo.hc.set(hc); envTo.hi = hi; envTo.sc.set(sc); envTo.si = si; envTo.fd = fd; }
-const dayEnv = () => setEnv(SKY,0xdff0ff,1.15,0xfff4e0,1.6,.0075);
+const dayEnv = () => setEnv(SKY,0xdff0ff,1.15,0xfff4e0,1.6,.0055);
 function updEnv(dt){ const k = 1-Math.exp(-dt*2.5);
   envNow.bg.lerp(envTo.bg,k); envNow.hc.lerp(envTo.hc,k); envNow.sc.lerp(envTo.sc,k);
   envNow.hi = mathLerp(envNow.hi,envTo.hi,k); envNow.si = mathLerp(envNow.si,envTo.si,k); envNow.fd = mathLerp(envNow.fd,envTo.fd,k);
@@ -628,8 +637,8 @@ function spawnZombies(n){
   for(let i=0;i<n;i++){
     const z = makeZombie(), riser = Math.random() < .62;
     let x, zz;
-    if(riser){ if(Math.random() < .65){ x = rand(5.6); zz = rand(5.6); } else { const a = Math.random()*6.283, r = 7+Math.random()*9; x = Math.cos(a)*r; zz = Math.sin(a)*r; } }
-    else { const a = Math.random()*6.283, d = 20+Math.random()*5; x = Math.cos(a)*d; zz = Math.sin(a)*d; }
+    if(riser){ if(Math.random() < .65){ x = rand(19); zz = rand(19); } else { const a = Math.random()*6.283, r = 21+Math.random()*12; x = Math.cos(a)*r; zz = Math.sin(a)*r; } }
+    else { const a = Math.random()*6.283, d = 40+Math.random()*5; x = Math.cos(a)*d; zz = Math.sin(a)*d; }
     const runner = Math.random() < .18;
     z.position.set(x, riser?-.7:0, zz);
     z.userData.v = {tx:rand(5), tz:rand(5), sp:(runner?1.4:.5)+Math.random()*.35, ph:Math.random()*6.28, wob:rand(.25), runner, delay:Math.random()*(riser?6:5), riser, state:'wait', p:0, dead:false, out:Math.hypot(x,zz) > SR+.2, tt:0};
@@ -667,14 +676,14 @@ function zombieUpdate(dt){
       if(d.p >= 1) d.state = 'walk'; continue;
     }
     const dx = d.tx-z.position.x, dz = d.tz-z.position.z, dist = Math.hypot(dx,dz);
-    if(dist < .35){ d.tx = rand(5.6); d.tz = rand(5.6); }
+    if(dist < .35){ const w = Math.random()<.45?5.6:19; d.tx = rand(w); d.tz = rand(w); }
     const ix = dx/(dist||1), iz = dz/(dist||1), w = Math.sin(T*1.3+d.ph)*d.wob;
     z.position.x += (ix*d.sp - iz*w)*dt; z.position.z += (iz*d.sp + ix*w)*dt;
     if(shieldOn() && d.out){ const r = Math.hypot(z.position.x, z.position.z); if(r < SR+.3){ z.position.x *= (SR+.3)/r; z.position.z *= (SR+.3)/r; if(Math.random()<.02) ripple(_a.set(z.position.x,.5,z.position.z).setLength(SR)); } }
     z.rotation.y = Math.atan2(ix,iz);
     u.legL.rotation.x = sw*.7; u.legR.rotation.x = -sw*.7; u.armL.rotation.x = -.2+sw*.25; u.armR.rotation.x = -.2-sw*.25;
     z.position.y = Math.abs(sw)*.025; u.body.rotation.x = .18; u.head.rotation.z = Math.sin(T*2+d.ph)*.18;
-    if(Math.abs(z.position.x) < 6.4 && Math.abs(z.position.z) < 6.4){ d.tt -= dt; if(d.tt <= 0){ d.tt = .25; destroyAt(z.position.x,z.position.z,.5,.3,{gentle:true,style:'toxic'}); } }
+    if(Math.abs(z.position.x) < 19.8 && Math.abs(z.position.z) < 19.8){ d.tt -= dt; if(d.tt <= 0){ d.tt = .25; destroyAt(z.position.x,z.position.z,.5,.3,{gentle:true,style:'toxic'}); } }
   }
   F.tm = (F.tm||0) - dt; if(F.tm <= 0 && zombies.length){ F.tm = .1; const z = pick(zombies); if(z.visible && !z.userData.v.dead) emit(false, z.position.x,.1,z.position.z, rand(.15),rand(.25,.5),rand(.15), .5,1.9,2.4, pick([0x5a9a63,0x3f7a4a,0x74b27d]), .5, 0, .2); }
   F.alive = alive;
@@ -688,7 +697,7 @@ function spawnMeteor(){
   let tx, tz; const roll = Math.random(), zs = zombies.filter(z => z.visible && !z.userData.v.dead);
   if(roll < .5 && zs.length){ const z = pick(zs); tx = z.position.x+rand(.8); tz = z.position.z+rand(.8); }
   else if(roll < .82 && godz && !godz.dead){ tx = godz.g.position.x+rand(2.6); tz = godz.g.position.z+rand(2.6); }
-  else { const R = Math.random() < .72 ? 6.5 : 17; tx = rand(R); tz = rand(R); }
+  else { const R = Math.random() < .7 ? 19 : 36; tx = rand(R); tz = rand(R); }
   const v = new THREE.Vector3(.45,-1,.3).normalize().multiplyScalar(big?17:21);
   const grp = new THREE.Group();
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(r,1), new THREE.MeshStandardMaterial({color:0x2b1a14, emissive:0xff5a14, emissiveIntensity:1.8, roughness:.8, flatShading:true}));
@@ -810,27 +819,27 @@ function godzUpdate(dt){
   G.jaw.rotation.x = t<4.5 ? .05 : t<6.5 ? .05+Math.min(1,(t-4.5)/.6)*.8 : t<8.5 ? Math.max(.05,.85-(t-6.5)*.4) : t<11.5 ? .05+(t-8.5)/3*.7 : t<23.5 ? .75 : Math.max(.05,.75-(t-23.5)*.6);
   G.head.rotation.x = (t>4.5 && t<6.5) ? -.35 : (t>=11.5 && t<23.5 ? -.1 : 0);
   if(t < 4.5){                                    // 破土而出
-    const u = t/4.5; g.position.y = -6.8 + 6.8*(1-Math.pow(1-u,3)); g.position.x = -13;
+    const u = t/4.5; g.position.y = -6.8 + 6.8*(1-Math.pow(1-u,3)); g.position.x = -27;
     G.legs[0].rotation.x = G.legs[1].rotation.x = 0;
     shakeAmt = Math.max(shakeAmt,.18+u*.15);
     G.dt1 = (G.dt1||0) - dt; if(G.dt1 <= 0){ G.dt1 = .12;
       const a = Math.random()*6.283, r = 1+Math.random()*2;
       chunk(g.position.x+Math.cos(a)*r,.1,Math.sin(a)*r, rand(2.2)+Math.cos(a)*1.5, rand(3,7), rand(2.2)+Math.sin(a)*1.5, .1+Math.random()*.2, pick([0x5a4632,0x3d3025,0x7a6a55,0x6e6a62]), 2.6);
       emit(false, g.position.x+Math.cos(a)*r,.1,Math.sin(a)*r, rand(.5),rand(.6,1.4),rand(.5), .8,2.6,1.8, 0x8a7a64, .6, 0, .6); }
-    if(!G.cracked){ G.cracked = true; for(let i=0;i<4;i++) scorch(-13+rand(1.5), rand(1.5), 1.1+Math.random()*.8); shock(-13,0,4,0xd0b890,1.2); }
-    if(Math.abs(t-2.2) < dt) shock(-13,0,5.5,0xd0b890,1.2); 
+    if(!G.cracked){ G.cracked = true; for(let i=0;i<4;i++) scorch(-27+rand(1.5), rand(1.5), 1.1+Math.random()*.8); shock(-27,0,4,0xd0b890,1.2); }
+    if(Math.abs(t-2.2) < dt) shock(-27,0,5.5,0xd0b890,1.2); 
     F.msg = '🦖 大地裂開——哥吉拉從地底爬出來了！';
   } else if(t < 6.5){
     g.position.y = 0; if(!G.roared){ G.roared = true; shock(g.position.x,0,9,0xc8e6ff,1.3); shock(g.position.x,0,14,0x6aa8ff,1.7); flashScreen('#9fd0ff',.35); }
     shakeAmt = Math.max(shakeAmt,.35); F.msg = '🦖 哥吉拉仰天咆哮！';
   } else if(t < 8.5){                              // 往前走兩步
-    g.position.x = mathLerp(-13,-10.2,(t-6.5)/2);
+    g.position.x = mathLerp(-27,-21,(t-6.5)/2);
     const ph = t*5.2, sw = Math.sin(ph); G.legs[0].rotation.x = sw*.55; G.legs[1].rotation.x = -sw*.55; G.body.position.y = Math.abs(Math.cos(ph))*.12;
     const st = Math.floor(ph/Math.PI);
     if(st !== G.step){ G.step = st; const fx = g.position.x+.7, fz = (st%2?1:-1)*.6; shakeAmt = Math.max(shakeAmt,.25);
       for(let i=0;i<5;i++) emit(false, fx+rand(.4), .1, fz+rand(.4), rand(1)+.6, rand(.3,1), rand(1), .4, 1.6, 1.3, 0xa89c88, .6, 0, 1);
       shock(fx,fz,1.3,0xe0e0d0,.45); killZombiesAt(fx,fz,1.4);
-      if(fx > -6.6 && !shieldOn()) destroyAt(fx,fz,1.5,1.1,{style:'burn'}); }
+      if(!(shieldOn() && Math.hypot(fx,fz) < SR)) destroyAt(fx,fz,1.5,1.1,{style:'burn'}); }
     F.msg = '🦖 哥吉拉踏上陸地，每一步都震動大地！';
   } else {
     G.legs[0].rotation.x *= .9; G.legs[1].rotation.x *= .9; G.body.position.y *= .9;
@@ -842,7 +851,7 @@ function godzUpdate(dt){
     if(Math.random()<.7){ const e = emit(true, mouth.x+rand(2), mouth.y+rand(1.2), mouth.z+rand(2), 0,0,0, .22,.02,.5, 0x66e6ff, 1); }
   } else G.orb.material.opacity = Math.max(0, G.orb.material.opacity-dt*4);
   if(t >= 11.5 && t < 23.5){
-    const s = (t-11.5)/12, tx = mathLerp(-5,13,s)+Math.sin(s*9)*1.6, tz = Math.sin(s*5.5)*5.5;
+    const s = (t-11.5)/12, tx = mathLerp(-15,16,s)+Math.sin(s*9)*1.6, tz = Math.sin(s*5.5)*6.5;
     dummyV.set(tx,.25,tz); const dir = dummyV.clone().sub(mouth); let len = dir.length(), hitDome = null;
     if(shieldOn() && mouth.length() > SR){                 // 結界擋光束
       dir.normalize(); const b = mouth.dot(dir), c = mouth.lengthSq()-SR*SR, disc = b*b-c;
@@ -877,7 +886,7 @@ function castFx(name){
   anyCast = true; idleT = 0; document.body.classList.add('dark'); $('barWrap').classList.add('active'); controls.autoRotate = true;
   if(name === 'zombie'){ if(FXS.zombie){ FXS.zombie.t = 0; spawnZombies(40); } else { FXS.zombie = {t:0, dur:DUR.zombie, msg:''}; spawnZombies(80); } }
   else if(name === 'meteor'){ if(FXS.meteor) FXS.meteor.t = 0; else { FXS.meteor = {t:0, dur:DUR.meteor, msg:''}; flashScreen('#ff3300',.35); } }
-  else if(name === 'godzilla'){ if(FXS.godzilla) return; camAuto = true; godz = buildGodzilla(); godz.g.position.set(-13,-6.8,0); dyn.add(godz.g); beam = makeBeam(); FXS.godzilla = {t:0, dur:DUR.godzilla, msg:''}; }
+  else if(name === 'godzilla'){ if(FXS.godzilla) return; camAuto = true; godz = buildGodzilla(); godz.g.position.set(-27,-6.8,0); dyn.add(godz.g); beam = makeBeam(); FXS.godzilla = {t:0, dur:DUR.godzilla, msg:''}; }
   else if(name === 'sage'){ castSage(); }
   syncButtons();
 }
@@ -913,9 +922,9 @@ function tick(now){
   const dt = Math.max(0, Math.min((now-last)/1000, .05)); last = now; T += dt;
   controls.update();
   if(camAuto){   // 哥吉拉出場時自動把鏡頭拉遠、移向戰場，確保看得到光束
-    const want = godz && !godz.dead ? _tg.set(-4,1.5,0) : _tg.set(0,.6,0), k = 1-Math.exp(-dt*1.2);
+    const want = godz && !godz.dead ? _tg.set(-10,1.5,0) : _tg.set(0,.6,0), k = 1-Math.exp(-dt*1.2);
     const off = _off.copy(camera.position).sub(controls.target); const L = off.length();
-    controls.target.lerp(want, k); off.setLength(mathLerp(L, godz && !godz.dead ? Math.max(L,60) : L, k));
+    controls.target.lerp(want, k); off.setLength(mathLerp(L, godz && !godz.dead ? Math.max(L,88) : L, k));
     camera.position.copy(controls.target).add(off);
   }
   for(const f of movers) f(T);
