@@ -481,6 +481,76 @@ const ALIAS = Object.fromEntries(`
 `.trim().split(/\s+/).map(t=>{ const [zh,en,cc]=t.split(':'); return [zh,{en:en.replace(/\+/g,' '),cc}]; }));
 /* 熱門景點：座標固定，3D 由 Worker 抓地形 */
 const POIS = [{"id": "fuji", "name": "富士山", "names": ["富士山", "冨士山", "富士", "mount fuji", "fuji"], "lat": 35.3606, "lon": 138.7274, "tz": "Asia/Tokyo", "where": "日本"}, {"id": "alishan", "name": "阿里山", "names": ["阿里山", "alishan"], "lat": 23.51, "lon": 120.803, "tz": "Asia/Taipei", "where": "臺灣嘉義縣"}, {"id": "yushan", "name": "玉山", "names": ["玉山", "yushan", "玉山主峰"], "lat": 23.47, "lon": 120.957, "tz": "Asia/Taipei", "where": "臺灣南投縣"}, {"id": "sunmoon", "name": "日月潭", "names": ["日月潭", "sun moon lake"], "lat": 23.857, "lon": 120.915, "tz": "Asia/Taipei", "where": "臺灣南投縣"}, {"id": "taroko", "name": "太魯閣", "names": ["太魯閣", "太魯閣國家公園", "taroko"], "lat": 24.1632, "lon": 121.6048, "tz": "Asia/Taipei", "where": "臺灣花蓮縣"}, {"id": "kenting", "name": "墾丁", "names": ["墾丁", "墾丁國家公園", "kenting"], "lat": 21.944, "lon": 120.797, "tz": "Asia/Taipei", "where": "臺灣屏東縣"}, {"id": "jiufen", "name": "九份", "names": ["九份", "jiufen", "金瓜石"], "lat": 25.109, "lon": 121.844, "tz": "Asia/Taipei", "where": "臺灣新北市"}, {"id": "hehuan", "name": "合歡山", "names": ["合歡山", "清境", "清境農場", "hehuan"], "lat": 24.14, "lon": 121.274, "tz": "Asia/Taipei", "where": "臺灣南投縣"}, {"id": "kiyomizu", "name": "清水寺", "names": ["清水寺", "京都清水寺", "kiyomizu", "伏見稻荷", "金閣寺"], "lat": 34.9949, "lon": 135.785, "tz": "Asia/Tokyo", "where": "日本京都"}, {"id": "angkor", "name": "吳哥窟", "names": ["吳哥窟", "angkor", "angkor wat"], "lat": 13.4125, "lon": 103.867, "tz": "Asia/Phnom_Penh", "where": "柬埔寨"}, {"id": "machu", "name": "馬丘比丘", "names": ["馬丘比丘", "machu picchu"], "lat": -13.1631, "lon": -72.545, "tz": "America/Lima", "where": "秘魯"}, {"id": "giza", "name": "金字塔", "names": ["金字塔", "吉薩", "吉薩金字塔", "giza", "pyramids"], "lat": 29.9792, "lon": 31.1342, "tz": "Africa/Cairo", "where": "埃及"}, {"id": "canyon", "name": "大峽谷", "names": ["大峽谷", "科羅拉多大峽谷", "grand canyon"], "lat": 36.057, "lon": -112.139, "tz": "America/Phoenix", "where": "美國亞利桑那州"}, {"id": "yosemite", "name": "優勝美地", "names": ["優勝美地", "yosemite"], "lat": 37.7456, "lon": -119.5936, "tz": "America/Los_Angeles", "where": "美國加州"}, {"id": "everest", "name": "聖母峰", "names": ["聖母峰", "珠穆朗瑪峰", "珠峰", "everest", "mount everest"], "lat": 27.9881, "lon": 86.925, "tz": "Asia/Kathmandu", "where": "尼泊爾"}, {"id": "jungfrau", "name": "少女峰", "names": ["少女峰", "jungfrau", "因特拉肯"], "lat": 46.537, "lon": 7.962, "tz": "Europe/Zurich", "where": "瑞士"}, {"id": "matterhorn", "name": "馬特洪峰", "names": ["馬特洪峰", "matterhorn", "策馬特"], "lat": 45.9766, "lon": 7.6585, "tz": "Europe/Zurich", "where": "瑞士"}, {"id": "montblanc", "name": "白朗峰", "names": ["白朗峰", "勃朗峰", "mont blanc", "夏慕尼"], "lat": 45.8326, "lon": 6.8652, "tz": "Europe/Paris", "where": "法國"}, {"id": "kilimanjaro", "name": "吉力馬札羅山", "names": ["吉力馬札羅山", "吉力馬札羅", "kilimanjaro"], "lat": -3.0674, "lon": 37.3556, "tz": "Africa/Dar_es_Salaam", "where": "坦尚尼亞"}, {"id": "taj", "name": "泰姬瑪哈陵", "names": ["泰姬瑪哈陵", "泰姬陵", "taj mahal"], "lat": 27.1751, "lon": 78.0421, "tz": "Asia/Kolkata", "where": "印度"}, {"id": "greatwall", "name": "長城", "names": ["長城", "八達嶺長城", "八達嶺", "great wall"], "lat": 40.3598, "lon": 116.02, "tz": "Asia/Shanghai", "where": "中國北京"}, {"id": "zhangjiajie", "name": "張家界", "names": ["張家界", "武陵源", "zhangjiajie", "阿凡達山"], "lat": 29.325, "lon": 110.435, "tz": "Asia/Shanghai", "where": "中國湖南"}, {"id": "guilin", "name": "桂林山水", "names": ["桂林山水", "陽朔", "漓江", "象鼻山", "guilin", "yangshuo"], "lat": 24.9, "lon": 110.45, "tz": "Asia/Shanghai", "where": "中國廣西"}, {"id": "santorini", "name": "聖托里尼", "names": ["聖托里尼", "聖托里尼島", "santorini"], "lat": 36.4618, "lon": 25.3753, "tz": "Europe/Athens", "where": "希臘"}, {"id": "stonehenge", "name": "巨石陣", "names": ["巨石陣", "stonehenge"], "lat": 51.1789, "lon": -1.8262, "tz": "Europe/London", "where": "英國"}, {"id": "neuschwanstein", "name": "新天鵝堡", "names": ["新天鵝堡", "neuschwanstein", "天鵝堡"], "lat": 47.5576, "lon": 10.7498, "tz": "Europe/Berlin", "where": "德國"}, {"id": "diamondhead", "name": "鑽石頭山", "names": ["鑽石頭山", "威基基", "waikiki", "夏威夷", "diamond head"], "lat": 21.262, "lon": -157.806, "tz": "Pacific/Honolulu", "where": "美國夏威夷"}, {"id": "uluru", "name": "烏魯魯", "names": ["烏魯魯", "艾爾斯岩", "uluru", "ayers rock"], "lat": -25.3444, "lon": 131.0369, "tz": "Australia/Darwin", "where": "澳洲"}, {"id": "okinawa", "name": "美麗海水族館", "names": ["美麗海水族館", "沖繩美麗海", "古宇利島", "churaumi"], "lat": 26.694, "lon": 127.878, "tz": "Asia/Tokyo", "where": "日本沖繩"}];
+/* 搜尋到「國家」時，改顯示該國的代表城市（國家沒有城市範圍，無法做 3D）。格式：國碼 中文 英文 緯 經 */
+const COUNTRY = Object.fromEntries(`
+MA 馬拉喀什 Marrakesh 31.63 -7.99
+TW 臺北 Taipei 25.04 121.56
+JP 東京 Tokyo 35.69 139.69
+KR 首爾 Seoul 37.57 126.98
+CN 北京 Beijing 39.90 116.40
+TH 曼谷 Bangkok 13.76 100.50
+VN 河內 Hanoi 21.03 105.85
+MY 吉隆坡 Kuala+Lumpur 3.14 101.69
+ID 雅加達 Jakarta -6.21 106.85
+PH 馬尼拉 Manila 14.60 120.98
+KH 暹粒 Siem+Reap 13.36 103.86
+MM 仰光 Yangon 16.87 96.20
+LA 永珍 Vientiane 17.97 102.60
+IN 新德里 New+Delhi 28.61 77.21
+NP 加德滿都 Kathmandu 27.72 85.32
+LK 可倫坡 Colombo 6.93 79.86
+BD 達卡 Dhaka 23.81 90.41
+PK 伊斯蘭瑪巴德 Islamabad 33.69 73.06
+MN 烏蘭巴托 Ulaanbaatar 47.89 106.91
+AE 杜拜 Dubai 25.20 55.27
+QA 多哈 Doha 25.29 51.53
+SA 利雅德 Riyadh 24.71 46.68
+IL 耶路撒冷 Jerusalem 31.77 35.21
+JO 安曼 Amman 31.95 35.93
+IR 德黑蘭 Tehran 35.69 51.39
+TR 伊斯坦堡 Istanbul 41.01 28.98
+EG 開羅 Cairo 30.04 31.24
+KE 奈洛比 Nairobi -1.29 36.82
+ZA 開普敦 Cape+Town -33.92 18.42
+NG 拉哥斯 Lagos 6.52 3.38
+ET 阿迪斯阿貝巴 Addis+Ababa 9.03 38.74
+GH 阿克拉 Accra 5.60 -0.19
+TN 突尼斯 Tunis 36.81 10.18
+FR 巴黎 Paris 48.86 2.35
+GB 倫敦 London 51.51 -0.13
+IE 都柏林 Dublin 53.35 -6.26
+DE 柏林 Berlin 52.52 13.40
+NL 阿姆斯特丹 Amsterdam 52.37 4.90
+BE 布魯塞爾 Brussels 50.85 4.35
+CH 蘇黎世 Zurich 47.38 8.54
+AT 維也納 Vienna 48.21 16.37
+IT 羅馬 Rome 41.90 12.50
+ES 馬德里 Madrid 40.42 -3.70
+PT 里斯本 Lisbon 38.72 -9.14
+GR 雅典 Athens 37.98 23.73
+CZ 布拉格 Prague 50.08 14.44
+HU 布達佩斯 Budapest 47.50 19.04
+PL 華沙 Warsaw 52.23 21.01
+HR 札格拉布 Zagreb 45.81 15.98
+DK 哥本哈根 Copenhagen 55.68 12.57
+SE 斯德哥爾摩 Stockholm 59.33 18.07
+NO 奧斯陸 Oslo 59.91 10.75
+FI 赫爾辛基 Helsinki 60.17 24.94
+IS 雷克雅維克 Reykjavik 64.15 -21.94
+RU 莫斯科 Moscow 55.76 37.62
+UA 基輔 Kyiv 50.45 30.52
+US 紐約 New+York 40.71 -74.01
+CA 多倫多 Toronto 43.65 -79.38
+MX 墨西哥城 Mexico+City 19.43 -99.13
+CU 哈瓦那 Havana 23.11 -82.37
+BR 里約熱內盧 Rio+de+Janeiro -22.91 -43.17
+AR 布宜諾斯艾利斯 Buenos+Aires -34.60 -58.38
+CL 聖地牙哥 Santiago -33.45 -70.67
+PE 利馬 Lima -12.05 -77.04
+CO 波哥大 Bogota 4.71 -74.07
+AU 雪梨 Sydney -33.87 151.21
+NZ 奧克蘭 Auckland -36.85 174.76
+`.trim().split('\n').map(l=>{ const [cc,zh,en,lat,lon]=l.trim().split(' '); return [cc,{zh,en:en.replace(/\+/g,' '),lat:+lat,lon:+lon}]; }));
 const geocode = async name => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=30&language=zh`)).results || [];
 const toCity = r => ({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone});
 const people = r => r.population || 0;
@@ -517,6 +587,16 @@ $('search').onsubmit = async e=>{
     let found = (await geocode(q)).sort((x,y)=>people(y)-people(x));   // 人口多的排前面
     if(id!==searchId) return;
     if(found.length && people(found[0])>=500000) found = found.filter(r=>people(r)>=10000);   // 有大城市時略過同名小村
+    const top = found[0];
+    if(top && /^PCL/.test(top.feature_code||'')){
+      const rep = COUNTRY[top.country_code];
+      if(!rep) return message(`「${top.name}」是國家，請改搜尋它的城市`);
+      if(top.country_code==='TW') return show(TAIWAN.find(c=>c.code==='TW-TPE'));
+      const cands = (await geocode(rep.en)).filter(r=>r.country_code===top.country_code && Math.hypot(r.latitude-rep.lat,(r.longitude-rep.lon)*Math.cos(rep.lat*Math.PI/180))*111<60)
+        .sort((x,y)=>((y.population??500000)-(x.population??500000)));
+      if(id!==searchId) return;
+      if(cands[0]) return show({...toCity(cands[0]), name:`${rep.zh}（${top.name}）`});
+    }
     if(!found.length) return message('找不到這個城市，可以改用英文名稱試試');
     list(found.slice(0,5).map(toCity));
   }catch(err){ if(id===searchId) message('搜尋失敗，請稍後再試'); }
