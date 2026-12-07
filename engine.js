@@ -274,7 +274,7 @@ function placeLabels(){
     placed.push(r); r.l.el.style.transform=`translate(${r.x}px,${r.y}px)`;
   }
 }
-renderer.setAnimationLoop(now=>{
+function animate(now){
   const dt=Math.max(0,Math.min((now-last)/1000,.05)); last=now; if(!calm) T+=dt;
   if(playing){ minutes=(minutes+dt*90)%1440; $('time').value=minutes; }
   controls.update(); camera.updateMatrixWorld(); sky();
@@ -284,4 +284,19 @@ renderer.setAnimationLoop(now=>{
   renderer.render(scene,camera);
   if(embed && !ready){ ready=true; parent.postMessage('3d-ready', location.origin); }
   placeLabels();
+}
+renderer.setAnimationLoop(animate);
+
+// 頁面切換至背景時暫停 3D 迴圈以節省電量，回到前景時恢復
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden) renderer.setAnimationLoop(null);
+  else{ last=performance.now(); renderer.setAnimationLoop(animate); }
+});
+
+// WebGL Context Lost 容錯：避免手機記憶體不足時出現空白畫面
+renderer.domElement.addEventListener('webglcontextlost', e=>{
+  e.preventDefault();
+  renderer.setAnimationLoop(null);
+  $('err').textContent = '3D 畫面暫時無法顯示';
+  if(embed) parent.postMessage('3d-lost', location.origin);
 });

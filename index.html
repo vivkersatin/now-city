@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="此刻">
 <meta name="theme-color" content="#c6d6e4">
+<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="img/icon.png">
 <title>此刻</title>
 <style>
@@ -181,8 +182,9 @@ function use3D(key, hash=''){
   }
 }
 addEventListener('message', e=>{
-  if(frame && e.source===frame.contentWindow && e.data==='3d-ready'){
-    $('stage').classList.add('is3d'); document.body.classList.add('show3d');
+  if(frame && e.source===frame.contentWindow){
+    if(e.data==='3d-ready'){ $('stage').classList.add('is3d'); document.body.classList.add('show3d'); }
+    else if(e.data==='3d-lost'){ $('stage').classList.remove('is3d'); document.body.classList.remove('show3d'); }
   }
 });
 function showImage(src, ai, still=false){
@@ -462,6 +464,15 @@ function show(city){
   artKey = ''; picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
   $('weather').textContent = ''; $('info').textContent = ''; closePanel(); $('results').textContent = ''; $('q').value = '';
   $('q').blur(); scrollTo(0,0);
+  if(city && Number.isFinite(city.lat) && Number.isFinite(city.lon)){
+    const u = new URL(location.href);
+    u.searchParams.set('lat', city.lat.toFixed(4));
+    u.searchParams.set('lon', city.lon.toFixed(4));
+    if(city.name) u.searchParams.set('name', city.name);
+    history.replaceState(null, '', u);
+  }else if(!city){
+    history.replaceState(null, '', location.pathname);
+  }
   tick(); paint(); refresh();
 }
 let searchId = 0;
@@ -658,7 +669,14 @@ tick(); setInterval(tick,250);
 setInterval(paint,60000);
 setInterval(()=>{ if(!document.hidden) refresh(); }, 10*60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && Date.now()-fetchedAt>2*60000) refresh(); });
-paint(); refresh();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const urlParams = new URLSearchParams(location.search);
+const pLat = parseFloat(urlParams.get('lat')), pLon = parseFloat(urlParams.get('lon')), pName = urlParams.get('name');
+if(Number.isFinite(pLat) && Number.isFinite(pLon) && pName){
+  show({lat:pLat, lon:pLon, name:pName, label:pName});
+}else{
+  paint(); refresh();
+}
 </script>
 </body>
 </html>
