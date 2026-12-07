@@ -551,6 +551,9 @@ CO 波哥大 Bogota 4.71 -74.07
 AU 雪梨 Sydney -33.87 151.21
 NZ 奧克蘭 Auckland -36.85 174.76
 `.trim().split('\n').map(l=>{ const [cc,zh,en,lat,lon]=l.trim().split(' '); return [cc,{zh,en:en.replace(/\+/g,' '),lat:+lat,lon:+lon}]; }));
+/* 同名地點很多：行政等級優先（首都＞省會＞一般城鎮，區段排後），再看人口 */
+const placeRank = f => f==='PPLC'?0 : f==='PPLA'?1 : /^PPLA/.test(f||'')?2 : f==='PPL'?3 : /^PPL/.test(f||'')?8 : 9;
+const byRank = (x,y)=>(placeRank(x.feature_code)-placeRank(y.feature_code)) || ((y.population||0)-(x.population||0));
 const geocode = async name => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=30&language=zh`)).results || [];
 const toCity = r => ({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone});
 const people = r => r.population || 0;
@@ -580,7 +583,7 @@ $('search').onsubmit = async e=>{
     const zh = q.replace(/臺/g,'台').replace(/市$/,'');
     const known = Object.hasOwn(ALIAS,q) ? q : zh, a = Object.hasOwn(ALIAS,known) && ALIAS[known];
     if(a){
-      const best = (await geocode(a.en)).filter(r=>r.country_code===a.cc).sort((x,y)=>people(y)-people(x))[0];
+      const best = (await geocode(a.en)).filter(r=>r.country_code===a.cc).sort(byRank)[0];
       if(id!==searchId) return;
       if(best) return show({...toCity(best), name:known});
     }
@@ -593,7 +596,7 @@ $('search').onsubmit = async e=>{
       if(!rep) return message(`「${top.name}」是國家，請改搜尋它的城市`);
       if(top.country_code==='TW') return show(TAIWAN.find(c=>c.code==='TW-TPE'));
       const cands = (await geocode(rep.en)).filter(r=>r.country_code===top.country_code && Math.hypot(r.latitude-rep.lat,(r.longitude-rep.lon)*Math.cos(rep.lat*Math.PI/180))*111<60)
-        .sort((x,y)=>((y.population??500000)-(x.population??500000)));
+        .sort(byRank);
       if(id!==searchId) return;
       if(cands[0]) return show({...toCity(cands[0]), name:`${rep.zh}（${top.name}）`});
     }
