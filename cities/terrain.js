@@ -40,8 +40,10 @@ export function buildTerrain(E, spec, makeParts){
       for(let dj=-1;dj<=1;dj++) for(let di=-1;di<=1;di++){ const a=i+di,b=j+dj; if(a<0||b<0||a>=N||b>=N) continue; const v=src[id(a,b)]; if(v<=.5) continue; const k=di||dj?1:2; s+=v*k; w+=k; }
       H[id(i,j)]=s/w; }
   }
-  const hmax=Math.max(...H), top=hmax>1500?.7:hmax>400?.55:.3, scale=hmax>400?hmax:260;
-  const ground=h=>h<=.5?null:.06+Math.min(top,Math.pow(h/scale,.75)*top);
+  /* 高低以「相對於這一帶的低處」計算：高原上的城市（馬拉喀什、墨西哥城）不會整片被當成山 */
+  const land=H.filter(v=>v>.5).sort((a,b)=>a-b), base=land.length?land[Math.floor(land.length*.05)]:0, rel=h=>Math.max(0,h-base);
+  const hmax=Math.max(...H.map(rel)), top=hmax>1500?.7:hmax>400?.55:.3, scale=hmax>400?hmax:260;
+  const ground=h=>h<=.5?null:.06+Math.min(top,Math.pow(rel(h)/scale,.75)*top);
   const cellOf=(x,z)=>[Math.max(0,Math.min(N-1,Math.floor((x+6)/cell))),Math.max(0,Math.min(N-1,Math.floor((z+6)/cell)))];
   const heightAt=(x,z)=>{ const [i,j]=cellOf(x,z); return ground(H[id(i,j)]); };
 
@@ -70,7 +72,7 @@ export function buildTerrain(E, spec, makeParts){
     const shore=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>isWater(i+a,j+b)) && H[id(i,j)]<4;
     const y=shore?.06:ground(H[id(i,j)]);
     const park=parks.some(m=>Math.hypot(x-m.x,z-m.z)<m.r);
-    const hh=H[id(i,j)], high=hh>=300;
+    const hh=rel(H[id(i,j)]), high=hh>=300;
     box(x,-.1,z,cell*.995,y+.1,cell*.995,shore?sand:park?green:high?(hh>2200?stone:hh>1500?rock:green2):pave);
     box(x,-.1,z,cell,.08,cell,rock);
     if(solid.some(m=>Math.hypot(x-m.x,z-m.z)<m.r+cell*.55) || spans.some(m=>Math.hypot(x-m.x,z-m.z)<.5)) continue;
