@@ -15,7 +15,7 @@ canvas{display:block;position:fixed;left:0;top:0;touch-action:none}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:5;transition:opacity .15s}
 header{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 14px);text-align:center;pointer-events:none;z-index:10}
 h1{font-size:24px;font-weight:700;text-shadow:0 2px 10px rgba(0,0,0,.2)}
-#status{font-size:15px;margin:6px 16px 0;font-weight:600;min-height:1.4em;text-shadow:0 1px 6px rgba(0,0,0,.3)}
+#status{font-size:14px;white-space:pre-line;line-height:1.35;margin:6px 16px 0;font-weight:600;min-height:1.4em;text-shadow:0 1px 6px rgba(0,0,0,.3)}
 #stat{font-size:13px;font-weight:700;margin-top:2px;min-height:1.3em;opacity:.9;text-shadow:0 1px 6px rgba(0,0,0,.3);font-variant-numeric:tabular-nums}
 #barWrap{width:min(70vw,280px);height:4px;background:rgba(255,255,255,.28);border-radius:99px;margin:6px auto 0;overflow:hidden;opacity:0;transition:opacity .3s}
 #barWrap.active{opacity:1}
@@ -40,17 +40,17 @@ small a{color:inherit}
 <header>
   <h1 id="title">微縮城市 · 災難模擬</h1>
   <select id="citySelect" aria-label="選擇城市"></select>
-  <div id="status">選擇下方事件，觸發 30 秒 3D 特效</div>
+  <div id="status">任意順序施放災難：殭屍、隕石、哥吉拉、結界可疊加</div>
   <div id="stat"></div>
   <div id="barWrap"><div id="bar"></div></div>
 </header>
 <footer>
   <div class="row" id="btns">
-    <button data-mode="zombie">🧟 殭屍入侵</button>
-    <button data-mode="apocalypse">☄️ 末日浩劫</button>
+    <button data-mode="zombie">🧟 殭屍爬出</button>
+    <button data-mode="meteor">☄️ 隕石轟炸</button>
     <button data-mode="godzilla">🦖 哥吉拉熱線</button>
-    <button data-mode="sage">✨ 大賢者再臨</button>
-    <button data-mode="combo">💥 複合攻擊</button>
+    <button data-mode="sage">🛡️ 大賢者結界</button>
+    <button id="comboBtn">🎬 連鎖演出</button>
     <button id="resetBtn">🔄 重置城市</button>
   </div>
   <small>單指旋轉、雙指縮放 · <a href="./">回到「此刻」主頁</a></small>
@@ -104,7 +104,7 @@ world.background = new THREE.Color(SKY);
 world.fog = new THREE.FogExp2(SKY, 0.0075);
 
 const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 300);
-camera.position.set(innerWidth<600?28:20, innerWidth<600?23:16, innerWidth<600?26:20);
+camera.position.set(Math.max(24, 24*(844/Math.max(innerHeight,1))**0*(innerWidth<600?1.25:1)), innerWidth<600?27:19, innerWidth<600?30:24);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0.6, 0);
@@ -493,10 +493,19 @@ function updUnits(dt){
       u.g.scale.y = mathLerp(1, u.k, ee); u.g.rotation.z = u.rz*ee; u.g.rotation.x = u.lean*ee; u.g.position.y = u.oy - ee*.02;
       if(e >= 1) settle(u);
     } else if(u.st === 4){          // 大賢者：漂浮
-      const t = sageT, lift = u.lift*easeIn(Math.max(0,Math.min(1,(t-u.delay)/3.5)))*(t<20?1:Math.max(0,1-(t-20)/4.5));
-      u.g.position.y = u.oy + Math.max(0,lift) + (lift>0.05?Math.sin(t*1.6+u.ph)*.12:0);
-      u.g.rotation.y = lift*.5*Math.sin(t*.7+u.ph); u.g.rotation.x = Math.sin(t*1.1+u.ph)*.12*Math.min(1,lift);
-      u.g.rotation.z = Math.cos(t*.9+u.ph)*.1*Math.min(1,lift);
+      const t = sageT, lift = u.lift*easeIn(Math.max(0,Math.min(1,(t-u.delay)/3)))*(t<15?1:Math.max(0,1-(t-15)/4));
+      u.g.position.y = u.oy + Math.max(0,lift) + (lift>0.05?Math.sin(t*1.6+u.ph)*.1:0);
+      u.g.rotation.y = lift*.4*Math.sin(t*.7+u.ph); u.g.rotation.x = Math.sin(t*1.1+u.ph)*.1*Math.min(1,lift);
+      u.g.rotation.z = Math.cos(t*.9+u.ph)*.08*Math.min(1,lift);
+    } else if(u.st === 5){          // 重建
+      u.t += dt; if(u.t < 0) continue;
+      if(!u.r0){ u.r0 = {sy:u.g.scale.y, rx:u.g.rotation.x, rz:u.g.rotation.z, px:u.g.position.x, py:u.g.position.y, pz:u.g.position.z}; setStyle(u,null); }
+      const e = Math.min(1,u.t/1.1), ee = e*e*(3-2*e), r = u.r0;
+      u.g.scale.set(1, mathLerp(r.sy,1,ee), 1); u.g.rotation.set(mathLerp(r.rx,0,ee), 0, mathLerp(r.rz,0,ee));
+      u.g.position.set(mathLerp(r.px,u.ox,ee), mathLerp(r.py,u.oy,ee)+Math.sin(e*Math.PI)*.25, mathLerp(r.pz,u.oz,ee));
+      if(e >= 1){ u.r0 = null; u.g.rotation.set(0,0,0); u.g.scale.set(1,1,1); u.g.position.set(u.ox,u.oy,u.oz);
+        emit(true, u.ox,u.oy+.3,u.oz, 0,.8,0, .5,.05,.8, 0xffe38a, .9);
+        if(FXS.sage){ u.st = 4; u.delay = sageT; u.lift = .8*Math.exp(-Math.hypot(u.ox,u.oz)/9)+.3; } else u.st = 0; }
     }
   }
 }
@@ -519,30 +528,11 @@ world.add(stars); let starTo = 0;
 
 function flashScreen(color='#fff', opacity=.7){ const el = $('flash'); el.style.background = color; el.style.opacity = opacity; setTimeout(() => el.style.opacity = 0, 140); }
 
-/* ---------- 災難狀態 ---------- */
-const DURATION = 30;
-let mode = null, elapsed = 0, sageT = 0, glow = 0, glowTo = 0;
-const has = m => mode === m || mode === 'combo';
-let tmrZ = 0, tmrM = 0;
-let zombies = [], meteors = [], godz = null, beam = null, sage = null, tmr = 0, tmr2 = 0;
-const dummyV = new THREE.Vector3();
-
-function clearFX(){
-  while(dyn.children.length) { const c = dyn.children[0]; dyn.remove(c); }
-  rings.length = 0; scorches.length = 0; fires.length = 0; killParticles(); killDebris();
-  zombies = []; meteors = []; godz = null; beam = null; sage = null; shakeAmt = 0; boom.intensity = 0;
-  resetUnits(); cityGroup.position.set(0,0,0); dayEnv(); starTo = 0; glowTo = 0;
-  winMat.emissiveIntensity = 0; document.body.classList.remove('dark');
-  $('barWrap').classList.remove('active'); $('bar').style.width = '0%'; $('stat').textContent = '';
-  controls.autoRotate = false;
-  document.querySelectorAll('#btns button[data-mode]').forEach(b => b.setAttribute('aria-pressed','false'));
-}
-
 /* 殭屍 */
 const zSkin = [M(0x7fa66a),M(0x6f9a5c),M(0x8fb078)], zCloth = [M(0x4a5a6e),M(0x6b4a4a),M(0x3d4f45),M(0x6e6a52),M(0x59506e)];
 const zG = {leg:new THREE.BoxGeometry(.05,.13,.05), torso:new THREE.BoxGeometry(.13,.15,.08), head:new THREE.BoxGeometry(.095,.095,.095), arm:new THREE.BoxGeometry(.04,.04,.15)};
 function makeZombie(){
-  const g = new THREE.Group(), sk = pick(zSkin), cl = pick(zCloth), s = rand(1.5,2.1);
+  const g = new THREE.Group(), sk = pick(zSkin), cl = pick(zCloth), s = rand(.85,1.25);
   const mk = (geo,mat,x,y,z) => { const m = new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow = true; g.add(m); return m; };
   const legL = mk(zG.leg, cl, -.04, .065, 0), legR = mk(zG.leg, cl, .04, .065, 0);
   legL.geometry.translate; const body = mk(zG.torso, cl, 0, .205, 0), head = mk(zG.head, sk, 0, .335, .01);
@@ -551,46 +541,10 @@ function makeZombie(){
   return g;
 }
 
-function spawnZombies(n){
-  for(let i=0;i<n;i++){
-    const z = makeZombie(), a = Math.random()*6.283, d = 20+Math.random()*5;
-    const tx = rand(5), tz = rand(5), runner = Math.random() < .18;
-    z.position.set(Math.cos(a)*d, 0, Math.sin(a)*d);
-    z.userData.v = {tx,tz,sp:(runner?1.5:.55)+Math.random()*.4,ph:Math.random()*6.28,wob:rand(.25),runner,delay:Math.random()*5};
-    z.visible = false; dyn.add(z); zombies.push(z);
-  }
-}
-function startDisaster(next){
-  clearFX(); mode = next; elapsed = 0; tmr = tmr2 = tmrZ = tmrM = 0;
-  document.body.classList.add('dark'); $('barWrap').classList.add('active');
-  document.querySelector(`#btns button[data-mode="${mode}"]`)?.setAttribute('aria-pressed','true');
-  controls.autoRotate = true;
-  if(mode === 'combo'){
-    $('status').textContent = '💥 複合攻擊：殭屍、隕石、哥吉拉同時來襲！';
-    setEnv(0x22090f,0xa04a8a,.7,0xff5a2a,1.3,.014); starTo = .8; glowTo = .4; flashScreen('#ff2a10',.5);
-    spawnZombies(60); godz = buildGodzilla(); dyn.add(godz.g);
-  } else if(mode === 'zombie'){
-    $('status').textContent = '🧟 警告：未知病毒擴散，殭屍群正在包圍城市！';
-    setEnv(0x14261c,0x4c8a5e,.8,0x7fc08c,.85,.016); starTo = .9; glowTo = .35;
-    spawnZombies(90);
-  } else if(mode === 'apocalypse'){
-    $('status').textContent = '☄️ 末日浩劫：隕石雨來襲，城市面臨毀滅！';
-    setEnv(0x2a0a08,0xa23ae0,.7,0xff5a1a,1.5,.012); starTo = .6; glowTo = .5; flashScreen('#ff3300',.45);
-  } else if(mode === 'godzilla'){
-    $('status').textContent = '🦖 巨獸登陸：海面出現巨大的背影…';
-    setEnv(0x0a1424,0x35609a,.85,0x7fb2ff,1.1,.011); starTo = 1; glowTo = .25;
-    godz = buildGodzilla(); dyn.add(godz.g);
-  } else if(mode === 'sage'){
-    $('status').textContent = '✨ 大賢者再臨：神聖法陣展開…';
-    setEnv(0x1c1038,0xd8b4ff,1.1,0xffe082,1.7,.01); starTo = .8; glowTo = 1; sageT = 0;
-    buildSage();
-  }
-}
-
 /* 哥吉拉 */
 function buildGodzilla(){
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const skin = new THREE.MeshStandardMaterial({color:0x3a4b40, roughness:.9, flatShading:true});
+  const skin = new THREE.MeshStandardMaterial({color:0x3a4b40, roughness:.9, flatShading:true, emissive:0xff2200, emissiveIntensity:0});
   const belly = new THREE.MeshStandardMaterial({color:0x7a8668, roughness:.9, flatShading:true});
   const finMat = new THREE.MeshStandardMaterial({color:0x1b3a52, emissive:0x35d8ff, emissiveIntensity:0, roughness:.5, flatShading:true});
   const eye = new THREE.MeshBasicMaterial({color:0xffe14d});
@@ -616,7 +570,8 @@ function buildGodzilla(){
   const orb = new THREE.Sprite(new THREE.SpriteMaterial({map:sprTex, color:0x66e6ff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0}));
   dyn.add(orb);
   g.scale.setScalar(.85); g.position.set(-35,0,0); g.rotation.y = Math.PI/2;
-  return {g, body, legs, tail, head, skull, jaw, mouth, finMat, orb, torso, step:0, dir:1, turn:Math.PI/2};
+  g.rotation.order = 'YXZ';
+  return {g, body, legs, tail, head, skull, jaw, mouth, finMat, skin, orb, torso, step:0, hp:10, maxhp:10, dead:false, flinch:0};
 }
 const beamMat1 = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.95, blending:THREE.AdditiveBlending, depthWrite:false});
 const beamMat2 = new THREE.MeshBasicMaterial({color:0x35d8ff, transparent:true, opacity:.5, blending:THREE.AdditiveBlending, depthWrite:false});
@@ -626,53 +581,6 @@ function makeBeam(){
   const c = new THREE.CylinderGeometry(.42,.6,1,14,1,true).rotateX(Math.PI/2).translate(0,0,.5);
   b.add(new THREE.Mesh(a,beamMat1), new THREE.Mesh(c,beamMat2)); b.visible = false; dyn.add(b); return b;
 }
-function godzUpdate(dt){
-  const G = godz, g = G.g, t = elapsed;
-  G.finMat.emissiveIntensity = t<7.5 ? 0.25 : t<10.5 ? .25+(t-7.5)/3*3.2 : t<24.5 ? 3.2+Math.sin(t*14)*.5 : Math.max(0,3.2-(t-24.5)*1.2);
-  G.jaw.rotation.x = t<7.5 ? .05 : t<10.5 ? .05+(t-7.5)/3*.7 : t<24.5 ? .75 : Math.max(.05,.75-(t-24.5)*.6);
-  G.tail.forEach((s,i) => { s.rotation.y = Math.sin(t*2.2 - i*.7)*.28; });
-  G.head.rotation.x = t<10 ? 0 : -.1;
-  const walking = t<7.8 || t>25.4;
-  if(walking){
-    let sp = t<7.8 ? 3.6 : 4.6; if(t<7.8) sp *= Math.max(.15, 1-(t/7.8)*.85);
-    if(t>25.4){ g.rotation.y = mathLerp(g.rotation.y, -Math.PI/2, 1-Math.exp(-dt*4)); }
-    const dirx = t>25.4 ? -1 : 1;
-    if(t<7.8 || Math.abs(g.rotation.y+Math.PI/2) < .5) g.position.x += dirx*sp*dt;
-    const ph = t*5.2, sw = Math.sin(ph);
-    G.legs[0].rotation.x = sw*.55; G.legs[1].rotation.x = -sw*.55;
-    G.body.position.y = Math.abs(Math.cos(ph))*.12;
-    const st = Math.floor(ph/Math.PI);
-    if(st !== G.step){ G.step = st; const fx = g.position.x+.7*dirx, fz = (st%2?1:-1)*.7*.85;
-      shakeAmt = Math.max(shakeAmt, .22); 
-      for(let i=0;i<5;i++) emit(false, fx+rand(.4), .1, fz+rand(.4), rand(1)+dirx*.6, rand(.3,1), rand(1), .4, 1.6, 1.3, 0xa89c88, .6, 0, 1);
-      if(Math.abs(fx) < 27) shock(fx,fz,1.3,0xe0e0d0,.45);
-      if(fx > -6.8 && fx < 27) { destroyAt(fx,fz,1.5,1.1,{style:'burn'}); explode(fx,fz,.5); }
-      else if(fx < -27) shock(fx,fz,2.4,0xcfeaff,.9,-.38);
-    }
-    if(g.position.x < -27 && t>25.4) g.position.y = -Math.max(0,(-27-g.position.x))*.35;
-  } else { G.legs[0].rotation.x *= .9; G.legs[1].rotation.x *= .9; G.body.position.y *= .9; }
-  const mp = G.mouth.getWorldPosition(dummyV);
-  if(t>=7.5 && t<10.5){
-    const u = (t-7.5)/3; $('status').textContent = '🦖 背鰭發出藍光，原子吐息蓄力中…！';
-    G.orb.material.opacity = .95; G.orb.scale.setScalar(.3+u*2.2); G.orb.position.copy(mp);
-    boomBase = 4+u*10; boom.color.set(0x55ddff); boom.position.copy(mp); shakeAmt = Math.max(shakeAmt, .06+u*.12);
-    if(Math.random()<.7) emit(true, mp.x+rand(2), mp.y+rand(1.2), mp.z+rand(2), 0,0,0, .22, .02, .5, 0x66e6ff, 1, 0, 0).userData.vx = (mp.x-0)*0;   // 能量粒子
-  } else { G.orb.material.opacity = Math.max(0, G.orb.material.opacity-dt*4); }
-  if(t>=10.5 && t<24.5){
-    $('status').textContent = '🦖 原子吐息橫掃城市！';
-    const s = (t-10.5)/14, tx = mathLerp(-5,13,s)+Math.sin(s*9)*1.6, tz = Math.sin(s*5.5)*5.5;
-    beam.visible = true; beam.position.copy(mp); dummyV.set(tx,.25,tz); beam.lookAt(dummyV);
-    const len = mp.distanceTo(dummyV); const pw = 1+Math.sin(t*40)*.12; beam.scale.set(pw,pw,len);
-    boomBase = 8; boom.position.set(tx,2.2,tz); boom.color.set(0x66ddff);
-    shakeAmt = Math.max(shakeAmt,.2);
-    tmr -= dt; if(tmr <= 0){ tmr = .11; explode(tx+rand(.4),tz+rand(.4),.62,{cold:true}); destroyAt(tx,tz,1.8,1.25,{style:'burn'}); }
-    tmr2 -= dt; if(tmr2 <= 0){ tmr2 = .03; const f = Math.random(); emit(true, mathLerp(mp.x,tx,f)+rand(.3), mathLerp(mp.y,.25,f)+rand(.3), mathLerp(mp.z,tz,f)+rand(.3), rand(.5),rand(.5),rand(.5), .35, .05, .5, 0xaaf0ff, .9); emit(true, tx+rand(.3),.3,tz+rand(.3), rand(1),rand(2,4),rand(1), 1.1, .2, .4, 0xffffff, .9); }
-    if(Math.random() < .03) flashScreen('#aef0ff',.18);
-  } else { beam.visible = false; if(t>=24.5) { boomBase = Math.max(0,boomBase-dt*10); $('status').textContent = '🦖 哥吉拉轉身離去，留下一片火海…'; } }
-  if(t<7.5){ $('status').textContent = t<2.2 ? '🦖 巨獸登陸：海面出現巨大的背影…' : '🦖 哥吉拉踏上陸地，每一步都震動大地！'; }
-}
-
-/* 大賢者 */
 function runeTex(inner){
   const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.translate(256,256);
   x.strokeStyle = '#ffe9a0'; x.fillStyle = '#ffe9a0'; x.lineCap = 'round';
@@ -687,44 +595,101 @@ function runeTex(inner){
     x.restore(); }
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
-function buildSage(){
-  const mk = (size,tex,y) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(size,size), new THREE.MeshBasicMaterial({map:tex, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false}));
-    m.rotation.x = -Math.PI/2; m.position.y = y; dyn.add(m); return m; };
-  const c1 = mk(20, runeTex(false), .06), c2 = mk(12, runeTex(true), .08);
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.9,26,32,1,true), new THREE.MeshBasicMaterial({color:0xffe38a, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false}));
-  pillar.position.y = 13; dyn.add(pillar);
-  const rg = [];
-  for(const [r,tilt,sp] of [[4.2,.35,1],[5.4,-.5,-.75],[6.6,.9,.55]]){
-    const m = new THREE.Mesh(new THREE.TorusGeometry(r,.06,8,72), new THREE.MeshBasicMaterial({color:0xffd66b, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, fog:false}));
-    m.position.y = 7.5; m.userData = {tilt,sp,ph:Math.random()*6}; dyn.add(m); rg.push(m); }
-  for(const u of U){ const d = Math.hypot(u.ox,u.oz); u.st = 4; u.lift = 2.6*Math.exp(-d/9)+.5+Math.random()*.7; u.delay = d*.2+Math.random()*.6; }
-  sage = {c1,c2,pillar,rg, flashed:false};
+
+/* ============ 災難執行期：每種災難各自計時，可任意先後疊加 ============ */
+const SR = 9.6;                                   // 結界半徑
+const FXS = {zombie:null, meteor:null, godzilla:null, sage:null};
+const DUR = {zombie:32, meteor:20, godzilla:30, sage:20};
+const NAME = {zombie:'殭屍入侵', meteor:'隕石轟炸', godzilla:'哥吉拉', sage:'大賢者結界'};
+let zombies = [], meteors = [], godz = null, beam = null, sage = null, shield = null;
+let sageT = 0, glow = 0, glowTo = 0, boomBase = 0, boomCol = 0xff8a30, boomPos = new THREE.Vector3(0,6,0);
+let anyCast = false, idleT = 0, script = null, maxPct = 0, zk = 0, envKeyNow = '';
+const dummyV = new THREE.Vector3(), _a = new THREE.Vector3();
+const shieldOn = () => !!shield && shield.t > 1 && shield.t < shield.dur - 1;
+const bump = (c,p,v) => { if(v > boomBase){ boomBase = v; boomCol = c; boomPos.copy(p); } };
+
+function clearFX(){
+  while(dyn.children.length) dyn.remove(dyn.children[0]);
+  rings.length = 0; scorches.length = 0; fires.length = 0; killParticles(); killDebris();
+  zombies = []; meteors = []; godz = null; beam = null; sage = null; shield = null;
+  for(const k in FXS) FXS[k] = null;
+  shakeAmt = 0; boom.intensity = 0; boomBase = 0; anyCast = false; idleT = 0; script = null; envKeyNow = ''; zk = 0; maxPct = 0;
+  resetUnits(); dayEnv(); starTo = 0; glowTo = 0; winMat.emissiveIntensity = 0;
+  document.body.classList.remove('dark'); $('barWrap').classList.remove('active'); $('bar').style.width = '0%'; $('stat').textContent = '';
+  controls.autoRotate = false; syncButtons();
 }
-function sageUpdate(dt){
-  const t = elapsed; sageT = t; const S = sage;
-  const appear = Math.min(1, t/2.2), fadeOut = t>25 ? Math.max(0,1-(t-25)/3.5) : 1;
-  S.c1.material.opacity = appear*fadeOut*.95; S.c2.material.opacity = appear*fadeOut*.95;
-  S.c1.rotation.z += dt*.25; S.c2.rotation.z -= dt*.55;
-  const pu = Math.max(0,Math.min(1,(t-3)/3))*fadeOut;
-  S.pillar.material.opacity = pu*(.3+Math.sin(t*5)*.05); S.pillar.scale.x = S.pillar.scale.z = 1+Math.sin(t*3)*.1;
-  S.rg.forEach(m => { const d = m.userData; m.material.opacity = pu*.9; m.rotation.set(Math.PI/2+d.tilt*Math.sin(t*.6+d.ph), t*d.sp, 0); m.rotation.order = 'XZY'; m.position.y = 7+Math.sin(t*1.2+d.ph)*.6; });
-  glowTo = t<3 ? .3+t*.2 : 1.3*fadeOut+.1; boomBase = 7*pu*fadeOut; boom.color.set(0xffe08a); boom.position.set(0,6,0);
-  tmr -= dt; if(tmr <= 0){ tmr = .02; const a = Math.random()*6.283, r = Math.sqrt(Math.random())*9.5;
-    emit(true, Math.cos(a)*r,.1,Math.sin(a)*r, rand(.2), rand(1.6,4), rand(.2), .22, .04, 2.4, pick([0xffe38a,0xfff4c8,0xffc84a]), .9); }
-  if(t>3 && t<25){ tmr2 -= dt; if(tmr2 <= 0){ tmr2 = .07; emit(true, rand(8), rand(6,14), rand(8), 0,-rand(1,2.4),0, .3, .05, 2.6, 0xfff0b0, .8); } }
-  $('status').textContent = t<3 ? '✨ 大賢者再臨：神聖法陣展開…' : t<20 ? '✨ 光之柱降臨，城市在魔力中浮起！' : '✨ 天地重塑——一切歸位。';
-  if(t>=20 && !S.flashed){ S.flashed = true; flashScreen('#fff3c0',.75); for(let i=0;i<3;i++) shock(0,0,12+i*5,0xffe08a,1.4+i*.3,.12+i*.01); shakeAmt = .4; for(let i=0;i<40;i++) emit(true,rand(5),rand(1,5),rand(5),rand(3),rand(3),rand(3),.4,.05,1.4,0xffe9a0,1); }
+function syncButtons(){
+  document.querySelectorAll('#btns button[data-mode]').forEach(b => b.setAttribute('aria-pressed', FXS[b.dataset.mode] ? 'true' : 'false'));
+  $('comboBtn').setAttribute('aria-pressed', script ? 'true' : 'false');
 }
 
-/* ---------- UI 與主迴圈 ---------- */
-document.querySelectorAll('#btns button[data-mode]').forEach(b => b.addEventListener('click', () => startDisaster(b.dataset.mode)));
-$('resetBtn').addEventListener('click', () => { mode = null; clearFX(); $('status').textContent = '城市已重置，請選擇下一個災難事件'; });
+/* ---------- 殭屍：從地底爬出，或從島外走來 ---------- */
+function spawnZombies(n){
+  for(let i=0;i<n;i++){
+    const z = makeZombie(), riser = Math.random() < .62;
+    let x, zz;
+    if(riser){ if(Math.random() < .65){ x = rand(5.6); zz = rand(5.6); } else { const a = Math.random()*6.283, r = 7+Math.random()*9; x = Math.cos(a)*r; zz = Math.sin(a)*r; } }
+    else { const a = Math.random()*6.283, d = 20+Math.random()*5; x = Math.cos(a)*d; zz = Math.sin(a)*d; }
+    const runner = Math.random() < .18;
+    z.position.set(x, riser?-.7:0, zz);
+    z.userData.v = {tx:rand(5), tz:rand(5), sp:(runner?1.4:.5)+Math.random()*.35, ph:Math.random()*6.28, wob:rand(.25), runner, delay:Math.random()*(riser?6:5), riser, state:'wait', p:0, dead:false, out:Math.hypot(x,zz) > SR+.2, tt:0};
+    z.visible = false; dyn.add(z); zombies.push(z);
+  }
+}
+function killZombiesAt(x, z, r){
+  let n = 0;
+  for(const q of zombies){ const v = q.userData.v; if(v.dead || !q.visible) continue;
+    if(Math.hypot(q.position.x-x, q.position.z-z) < r){ v.dead = true; q.visible = false; n++; zk++;
+      const px = q.position.x, pz = q.position.z;
+      for(let i=0;i<4;i++) chunk(px,.2,pz, rand(2.5), rand(2,5), rand(2.5), .05+Math.random()*.06, pick([0x5a9a63,0x3f7a4a,0x7a1f1f,0x4a5a6e]), 1.8);
+      emit(false, px,.2,pz, 0,.7,0, .3,1.1,1, 0x5a9a63, .6);
+    } }
+  return n;
+}
+function zombieUpdate(dt){
+  const F = FXS.zombie; F.t += dt;
+  glowTo = Math.max(glowTo,.3); winMat.emissiveIntensity = Math.random()<.2 ? 1.1 : .3;
+  bump(0xff2a2a, dummyV.set(0,6,0), 1.6+Math.sin(T*6)*1.6);
+  let alive = 0;
+  for(const z of zombies){ const d = z.userData.v, u = z.userData; if(d.dead) continue;
+    if(!z.visible){
+      if(F.t < d.delay) continue;
+      z.visible = true; d.state = d.riser ? 'rise' : 'walk';
+      if(d.riser){ const x = z.position.x, zz = z.position.z; scorch(x,zz,.4); shock(x,zz,.9,0x7fff8a,.55);
+        for(let i=0;i<7;i++) chunk(x+rand(.1),.05,zz+rand(.1), rand(1.8), rand(2,4.5), rand(1.8), .04+Math.random()*.07, pick([0x5a4632,0x3d3025,0x6e5a40]), 1.6);
+        for(let i=0;i<3;i++) emit(false, x+rand(.1),.05,zz+rand(.1), rand(.4), rand(.4,.9), rand(.4), .3, 1.1, 1.3, 0x7a6a55, .6, 0, .6); }
+    }
+    alive++;
+    const sw = Math.sin(T*d.sp*9+d.ph);
+    if(d.state === 'rise'){
+      d.p += dt/1.5; z.position.y = -.7 + .7*easeIn(Math.min(1,d.p)); u.armL.rotation.x = u.armR.rotation.x = -2.4; u.body.rotation.x = -.1;
+      u.legL.rotation.x = u.legR.rotation.x = 0; if(Math.random()<.2) emit(false, z.position.x+rand(.1), .05, z.position.z+rand(.1), rand(.2), .4, rand(.2), .2, .7, .8, 0x6e5a40, .5);
+      if(d.p >= 1) d.state = 'walk'; continue;
+    }
+    const dx = d.tx-z.position.x, dz = d.tz-z.position.z, dist = Math.hypot(dx,dz);
+    if(dist < .35){ d.tx = rand(5.6); d.tz = rand(5.6); }
+    const ix = dx/(dist||1), iz = dz/(dist||1), w = Math.sin(T*1.3+d.ph)*d.wob;
+    z.position.x += (ix*d.sp - iz*w)*dt; z.position.z += (iz*d.sp + ix*w)*dt;
+    if(shieldOn() && d.out){ const r = Math.hypot(z.position.x, z.position.z); if(r < SR+.3){ z.position.x *= (SR+.3)/r; z.position.z *= (SR+.3)/r; if(Math.random()<.02) ripple(_a.set(z.position.x,.5,z.position.z).setLength(SR)); } }
+    z.rotation.y = Math.atan2(ix,iz);
+    u.legL.rotation.x = sw*.7; u.legR.rotation.x = -sw*.7; u.armL.rotation.x = -.2+sw*.25; u.armR.rotation.x = -.2-sw*.25;
+    z.position.y = Math.abs(sw)*.025; u.body.rotation.x = .18; u.head.rotation.z = Math.sin(T*2+d.ph)*.18;
+    if(Math.abs(z.position.x) < 6.4 && Math.abs(z.position.z) < 6.4){ d.tt -= dt; if(d.tt <= 0){ d.tt = .25; destroyAt(z.position.x,z.position.z,.5,.3,{gentle:true,style:'toxic'}); } }
+  }
+  F.tm = (F.tm||0) - dt; if(F.tm <= 0 && zombies.length){ F.tm = .1; const z = pick(zombies); if(z.visible && !z.userData.v.dead) emit(false, z.position.x,.1,z.position.z, rand(.15),rand(.25,.5),rand(.15), .5,1.9,2.4, pick([0x5a9a63,0x3f7a4a,0x74b27d]), .5, 0, .2); }
+  F.alive = alive;
+  F.msg = F.t < 6 ? '🧟 地面裂開，殭屍從地底爬出來！' : '🧟 殭屍湧入市區，建築接連淪陷！';
+  if(F.t >= F.dur) endFx('zombie');
+}
 
-let boomBase = 0, last = performance.now(), T = 0, firstFrame = true, maxPct = 0;
+/* ---------- 隕石 ---------- */
 function spawnMeteor(){
   const big = Math.random() < .15, r = big ? .72 : .26 + Math.random()*.16;
-  const near = Math.random() < .72, R = near ? 6.5 : 17;
-  const tx = rand(R), tz = rand(R), v = new THREE.Vector3(.45,-1,.3).normalize().multiplyScalar(big?17:21);
+  let tx, tz; const roll = Math.random(), zs = zombies.filter(z => z.visible && !z.userData.v.dead);
+  if(roll < .5 && zs.length){ const z = pick(zs); tx = z.position.x+rand(.8); tz = z.position.z+rand(.8); }
+  else if(roll < .82 && godz && !godz.dead){ tx = godz.g.position.x+rand(2.6); tz = godz.g.position.z+rand(2.6); }
+  else { const R = Math.random() < .72 ? 6.5 : 17; tx = rand(R); tz = rand(R); }
+  const v = new THREE.Vector3(.45,-1,.3).normalize().multiplyScalar(big?17:21);
   const grp = new THREE.Group();
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(r,1), new THREE.MeshStandardMaterial({color:0x2b1a14, emissive:0xff5a14, emissiveIntensity:1.8, roughness:.8, flatShading:true}));
   const gl = new THREE.Sprite(new THREE.SpriteMaterial({map:sprTex, color:0xff9a3a, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:.9})); gl.scale.setScalar(r*6);
@@ -733,61 +698,249 @@ function spawnMeteor(){
   ring.rotation.x = -Math.PI/2; ring.position.set(tx,.1,tz); ring.scale.setScalar(big?2.6:1.4); dyn.add(ring);
   meteors.push({grp,core,ring,v,r,big,tx,tz,age:0});
 }
+function dropMeteor(m){ dyn.remove(m.grp); dyn.remove(m.ring); m.ring.material.dispose(); }
+function hitGodzilla(x, z, big){
+  if(!godz || godz.dead) return;
+  const g = godz.g, d = Math.hypot(x-g.position.x, z-g.position.z); if(d > (big?4:3.1)) return;
+  const f = FXS.godzilla.t < 4.5 ? 2 : 1;                 // 爬出來時最脆弱
+  godz.hp -= (big?2:1)*f; godz.flinch = 1;
+  const by = 1.2+Math.random()*2.6;
+  for(let i=0;i<10;i++) emit(true, g.position.x+rand(.7), by+g.position.y, g.position.z+rand(.7), rand(3), rand(1,4), rand(3), .3, .04, .6, pick([0xff9a2a,0xffd36a,0xffffff]), 1, 8);
+  emit(true, g.position.x, by+g.position.y, g.position.z, 0,0,0, 2.2,.4,.4, 0xffa040, .9);
+  shakeAmt = Math.max(shakeAmt,.5);
+  if(godz.hp <= 0){ godz.dead = true; godz.deadT = 0; flashScreen('#ff5a20',.5); }
+}
+function meteorImpact(m, p){
+  explode(p.x, p.z, m.big?1.9:1.05);
+  destroyAt(p.x, p.z, m.big?3.8:2.3, m.big?2:1.35, {style:'burn'});
+  killZombiesAt(p.x, p.z, m.big?3.6:2.1);
+  hitGodzilla(p.x, p.z, m.big);
+  if(m.big){ flashScreen('#ff7a2a',.5); addFire(m.tx+rand(.8), m.tz+rand(.8), 1.3, 12); }
+}
+function meteorUpdate(dt){
+  const F = FXS.meteor; F.t += dt;
+  glowTo = Math.max(glowTo,.5);
+  F.tm = (F.tm||0) - dt; if(F.tm <= 0 && F.t < F.dur-3){ F.tm = rand(.18,.42)*(F.t<3?1.7:1); spawnMeteor(); }
+  for(let i=meteors.length-1;i>=0;i--){ const m = meteors[i]; m.age += dt;
+    const P = m.grp.position; P.addScaledVector(m.v, dt); m.core.rotation.x += dt*3; m.core.rotation.y += dt*2;
+    m.ring.material.opacity = .45+Math.sin(m.age*18)*.35;
+    for(let k=0;k<2;k++) emit(true, P.x+rand(.1), P.y+rand(.1), P.z+rand(.1), rand(.4)-m.v.x*.05, rand(.4), rand(.4)-m.v.z*.05, m.r*2.2, .05, .5, pick([0xff7a1a,0xffc04a,0xff4a10]), .9);
+    if(Math.random()<.6) emit(false, P.x,P.y,P.z, rand(.2),rand(.2),rand(.2), m.r*1.5, m.r*4, 1.3, 0x3a302a, .5);
+    if(shieldOn() && P.y > 0 && P.length() <= SR){ shieldImpact(P, m.big?1.6:1); dropMeteor(m); meteors.splice(i,1); continue; }
+    if(P.y <= m.r){ meteorImpact(m, P); dropMeteor(m); meteors.splice(i,1); }
+  }
+  F.msg = F.t < 4 ? '☄️ 隕石雨來襲！' : '☄️ 火球不斷墜落，城市陷入火海！';
+  if(F.t >= F.dur && !meteors.length) endFx('meteor');
+}
+
+/* ---------- 結界 ---------- */
+function ripple(p){
+  const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({color:0xfff0b0, transparent:true, opacity:.9, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide}));
+  m.position.copy(p).multiplyScalar(.995); m.lookAt(0,0,0); m.scale.setScalar(.1); dyn.add(m); rings.push({m,R:2.2,dur:.75,age:0});
+}
+function shieldImpact(p, k=1){
+  ripple(p);
+  for(let i=0;i<14*k;i++) emit(true, p.x,p.y,p.z, rand(3*k)+p.x*.1, rand(3*k)+p.y*.1, rand(3*k)+p.z*.1, .22, .03, .6, pick([0xfff0b0,0xffffff,0xffc84a,0x9fe8ff]), 1, 5, 1);
+  emit(true, p.x,p.y,p.z, 0,0,0, 1.6*k, .3, .35, 0xffe8a0, .9);
+  if(shield) shield.flash = Math.min(1, shield.flash + .35*k); shakeAmt = Math.max(shakeAmt, .1*k);
+  boom.position.copy(p); boom.color.set(0xffe08a); boom.intensity = Math.max(boom.intensity, 8*k);
+}
+function runeSpawn(){}
+function castSage(){
+  const first = !FXS.sage;
+  if(first){
+    const mk = (size,tex,y) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(size,size), new THREE.MeshBasicMaterial({map:tex, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false}));
+      m.rotation.x = -Math.PI/2; m.position.y = y; dyn.add(m); return m; };
+    const c1 = mk(20, runeTex(false), .06), c2 = mk(12, runeTex(true), .08);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.9,26,32,1,true), new THREE.MeshBasicMaterial({color:0xffe38a, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false}));
+    pillar.position.y = 13; dyn.add(pillar);
+    const rg = [];
+    for(const [r,tilt,sp] of [[4.2,.35,1],[5.4,-.5,-.75],[6.6,.9,.55]]){
+      const m = new THREE.Mesh(new THREE.TorusGeometry(r,.06,8,72), new THREE.MeshBasicMaterial({color:0xffd66b, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, fog:false}));
+      m.position.y = 7.5; m.userData = {tilt,sp,ph:Math.random()*6}; dyn.add(m); rg.push(m); }
+    const domeG = new THREE.SphereGeometry(SR, 48, 24, 0, Math.PI*2, 0, Math.PI/2);
+    const dome = new THREE.Mesh(domeG, new THREE.MeshBasicMaterial({color:0xffe9a8, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false}));
+    const wire = new THREE.Mesh(new THREE.SphereGeometry(SR+.03, 22, 11, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshBasicMaterial({color:0xfff2c0, wireframe:true, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, fog:false}));
+    dome.scale.setScalar(.01); wire.scale.setScalar(.01); dyn.add(dome, wire);
+    sage = {c1,c2,pillar,rg,dome,wire,flashed:false}; shield = {t:0, dur:DUR.sage, flash:0};
+    FXS.sage = {t:0, dur:DUR.sage, msg:''};
+    // 重塑：已毀壞的建築重建，完好的建築浮起
+    scorches.splice(0).forEach(m => dyn.remove(m)); fires.length = 0;
+    for(const u of U){ const d = Math.hypot(u.ox,u.oz);
+      if(u.st >= 1 && u.st <= 3){ u.st = 5; u.t = -(d*.1+Math.random()*.4); u.r0 = null; }
+      else if(u.st === 0){ u.st = 4; u.lift = 1.0*Math.exp(-d/9)+.3+Math.random()*.4; u.delay = d*.15+Math.random()*.5; }
+    }
+    flashScreen('#fff3c0',.6); for(let i=0;i<2;i++) shock(0,0,10+i*6,0xffe08a,1.2+i*.3,.12);
+  } else { FXS.sage.t = Math.min(FXS.sage.t, 4); shield.t = Math.min(shield.t, 4); }
+}
+function sageUpdate(dt){
+  const F = FXS.sage, S = sage; F.t += dt; shield.t = F.t; sageT = F.t; const t = F.t;
+  const appear = Math.min(1,t/2), fade = t > F.dur-3 ? Math.max(0,(F.dur-t)/3) : 1;
+  S.c1.material.opacity = appear*fade*.95; S.c2.material.opacity = appear*fade*.95; S.c1.rotation.z += dt*.25; S.c2.rotation.z -= dt*.55;
+  const pu = Math.max(0,Math.min(1,(t-1)/2.5))*fade;
+  S.pillar.material.opacity = pu*(.28+Math.sin(t*5)*.05); S.pillar.scale.x = S.pillar.scale.z = 1+Math.sin(t*3)*.1;
+  S.rg.forEach(m => { const d = m.userData; m.material.opacity = pu*.9; m.rotation.set(Math.PI/2+d.tilt*Math.sin(t*.6+d.ph), t*d.sp, 0); m.rotation.order = 'XZY'; m.position.y = 7+Math.sin(t*1.2+d.ph)*.6; });
+  const grow = Math.max(.01, Math.min(1, (t-.2)/1.1)); S.dome.scale.setScalar(grow); S.wire.scale.setScalar(grow);
+  shield.flash *= Math.exp(-dt*3.5);
+  S.dome.material.opacity = fade*(.07+shield.flash*.35); S.wire.material.opacity = fade*(.16+shield.flash*.5);
+  glowTo = Math.max(glowTo, 1.3*fade+.1); bump(0xffe08a, dummyV.set(0,6,0), 7*pu);
+  F.tm = (F.tm||0) - dt; if(F.tm <= 0){ F.tm = .03; const a = Math.random()*6.283, r = Math.sqrt(Math.random())*9.5; emit(true, Math.cos(a)*r,.1,Math.sin(a)*r, rand(.2), rand(1.6,4), rand(.2), .22, .04, 2.4, pick([0xffe38a,0xfff4c8,0xffc84a]), .9); }
+  F.msg = t < 2 ? '✨ 神聖法陣展開，建築重塑！' : shieldOn() ? '🛡️ 神聖結界守護城市！' : '✨ 結界消散……';
+  if(t >= F.dur) endFx('sage');
+}
+
+/* ---------- 哥吉拉：從地底爬出 ---------- */
+function godzUpdate(dt){
+  const F = FXS.godzilla, G = godz, g = G.g; F.t += dt; const t = F.t;
+  G.flinch = Math.max(0, G.flinch-dt*2.2); G.skin.emissiveIntensity = G.flinch*1.6;
+  G.tail.forEach((s,i) => { s.rotation.y = Math.sin(t*2.2 - i*.7)*.28; });
+  const mp = G.mouth.getWorldPosition(dummyV.set(0,0,0)); const mouth = mp.clone();
+  glowTo = Math.max(glowTo,.25);
+  if(G.dead){
+    G.deadT += dt; beam.visible = false; G.orb.material.opacity = 0; G.finMat.emissiveIntensity = Math.max(0, G.finMat.emissiveIntensity-dt*3);
+    const u = Math.min(1,G.deadT/2.2); g.rotation.x = -1.35*u*u;
+    G.jaw.rotation.x = .9;
+    G.expT = (G.expT||0) - dt; if(G.expT <= 0){ G.expT = .22; explode(g.position.x+rand(1.6), g.position.z+rand(1.6), .5); for(let i=0;i<3;i++) emit(true, g.position.x+rand(1.4), 1+Math.random()*3, g.position.z+rand(1.4), rand(.5), rand(1,2.5), rand(.5), .8, .1, .8, pick([0xff7a1a,0xffc04a]), .9); }
+    if(G.deadT > 2.2) shakeAmt = Math.max(shakeAmt,.15);
+    if(G.deadT > 3.2){ g.position.y -= dt*1.6; }
+    F.msg = '🦖 哥吉拉被隕石擊倒了！'; if(G.deadT > 5.2) endFx('godzilla');
+    return;
+  }
+  G.finMat.emissiveIntensity = t<8.5 ? .25 : t<11.5 ? .25+(t-8.5)/3*3.2 : t<23.5 ? 3.2+Math.sin(t*14)*.5 : Math.max(0,3.2-(t-23.5)*1.2);
+  G.jaw.rotation.x = t<4.5 ? .05 : t<6.5 ? .05+Math.min(1,(t-4.5)/.6)*.8 : t<8.5 ? Math.max(.05,.85-(t-6.5)*.4) : t<11.5 ? .05+(t-8.5)/3*.7 : t<23.5 ? .75 : Math.max(.05,.75-(t-23.5)*.6);
+  G.head.rotation.x = (t>4.5 && t<6.5) ? -.35 : (t>=11.5 && t<23.5 ? -.1 : 0);
+  if(t < 4.5){                                    // 破土而出
+    const u = t/4.5; g.position.y = -6.8 + 6.8*(1-Math.pow(1-u,3)); g.position.x = -13;
+    G.legs[0].rotation.x = G.legs[1].rotation.x = 0;
+    shakeAmt = Math.max(shakeAmt,.18+u*.15);
+    G.dt1 = (G.dt1||0) - dt; if(G.dt1 <= 0){ G.dt1 = .12;
+      const a = Math.random()*6.283, r = 1+Math.random()*2;
+      chunk(g.position.x+Math.cos(a)*r,.1,Math.sin(a)*r, rand(2.2)+Math.cos(a)*1.5, rand(3,7), rand(2.2)+Math.sin(a)*1.5, .1+Math.random()*.2, pick([0x5a4632,0x3d3025,0x7a6a55,0x6e6a62]), 2.6);
+      emit(false, g.position.x+Math.cos(a)*r,.1,Math.sin(a)*r, rand(.5),rand(.6,1.4),rand(.5), .8,2.6,1.8, 0x8a7a64, .6, 0, .6); }
+    if(!G.cracked){ G.cracked = true; for(let i=0;i<4;i++) scorch(-13+rand(1.5), rand(1.5), 1.1+Math.random()*.8); shock(-13,0,4,0xd0b890,1.2); }
+    if(Math.abs(t-2.2) < dt) shock(-13,0,5.5,0xd0b890,1.2); 
+    F.msg = '🦖 大地裂開——哥吉拉從地底爬出來了！';
+  } else if(t < 6.5){
+    g.position.y = 0; if(!G.roared){ G.roared = true; shock(g.position.x,0,9,0xc8e6ff,1.3); shock(g.position.x,0,14,0x6aa8ff,1.7); flashScreen('#9fd0ff',.35); }
+    shakeAmt = Math.max(shakeAmt,.35); F.msg = '🦖 哥吉拉仰天咆哮！';
+  } else if(t < 8.5){                              // 往前走兩步
+    g.position.x = mathLerp(-13,-10.2,(t-6.5)/2);
+    const ph = t*5.2, sw = Math.sin(ph); G.legs[0].rotation.x = sw*.55; G.legs[1].rotation.x = -sw*.55; G.body.position.y = Math.abs(Math.cos(ph))*.12;
+    const st = Math.floor(ph/Math.PI);
+    if(st !== G.step){ G.step = st; const fx = g.position.x+.7, fz = (st%2?1:-1)*.6; shakeAmt = Math.max(shakeAmt,.25);
+      for(let i=0;i<5;i++) emit(false, fx+rand(.4), .1, fz+rand(.4), rand(1)+.6, rand(.3,1), rand(1), .4, 1.6, 1.3, 0xa89c88, .6, 0, 1);
+      shock(fx,fz,1.3,0xe0e0d0,.45); killZombiesAt(fx,fz,1.4);
+      if(fx > -6.6 && !shieldOn()) destroyAt(fx,fz,1.5,1.1,{style:'burn'}); }
+    F.msg = '🦖 哥吉拉踏上陸地，每一步都震動大地！';
+  } else {
+    G.legs[0].rotation.x *= .9; G.legs[1].rotation.x *= .9; G.body.position.y *= .9;
+  }
+  if(t >= 8.5 && t < 11.5){
+    const u = (t-8.5)/3; F.msg = '🦖 背鰭亮起藍光，原子吐息蓄力中…！';
+    G.orb.material.opacity = .95; G.orb.scale.setScalar(.3+u*2.2); G.orb.position.copy(mouth);
+    bump(0x55ddff, mouth, 4+u*10); shakeAmt = Math.max(shakeAmt,.06+u*.12);
+    if(Math.random()<.7){ const e = emit(true, mouth.x+rand(2), mouth.y+rand(1.2), mouth.z+rand(2), 0,0,0, .22,.02,.5, 0x66e6ff, 1); }
+  } else G.orb.material.opacity = Math.max(0, G.orb.material.opacity-dt*4);
+  if(t >= 11.5 && t < 23.5){
+    const s = (t-11.5)/12, tx = mathLerp(-5,13,s)+Math.sin(s*9)*1.6, tz = Math.sin(s*5.5)*5.5;
+    dummyV.set(tx,.25,tz); const dir = dummyV.clone().sub(mouth); let len = dir.length(), hitDome = null;
+    if(shieldOn() && mouth.length() > SR){                 // 結界擋光束
+      dir.normalize(); const b = mouth.dot(dir), c = mouth.lengthSq()-SR*SR, disc = b*b-c;
+      if(disc > 0){ const s1 = -b-Math.sqrt(disc); if(s1 > 0 && s1 < len){ len = s1; hitDome = mouth.clone().addScaledVector(dir, s1); } }
+    }
+    beam.visible = true; beam.position.copy(mouth); beam.lookAt(dummyV); const pw = 1+Math.sin(t*40)*.12; beam.scale.set(pw,pw,len);
+    shakeAmt = Math.max(shakeAmt,.2);
+    G.tm = (G.tm||0) - dt; G.tm2 = (G.tm2||0) - dt;
+    if(hitDome){
+      bump(0xaaf0ff, hitDome, 9);
+      if(G.tm <= 0){ G.tm = .07; ripple(hitDome); shield.flash = Math.min(1, shield.flash+.25); }
+      if(G.tm2 <= 0){ G.tm2 = .03; emit(true, hitDome.x,hitDome.y,hitDome.z, rand(3),rand(3),rand(3), .3,.03,.5, pick([0xfff0b0,0x9fe8ff,0xffffff]), 1, 5, 1); emit(true, hitDome.x,hitDome.y,hitDome.z, 0,0,0, 1.4,.3,.25, 0xffe8a0, .8); }
+      F.msg = '🦖 原子吐息被神聖結界擋下！';
+    } else {
+      bump(0x66ddff, dummyV, 8);
+      if(G.tm <= 0){ G.tm = .11; explode(tx+rand(.4),tz+rand(.4),.62,{cold:true}); destroyAt(tx,tz,1.8,1.25,{style:'burn'}); killZombiesAt(tx,tz,1.8); }
+      if(G.tm2 <= 0){ G.tm2 = .03; const f = Math.random(); emit(true, mathLerp(mouth.x,tx,f)+rand(.3), mathLerp(mouth.y,.25,f)+rand(.3), mathLerp(mouth.z,tz,f)+rand(.3), rand(.5),rand(.5),rand(.5), .35,.05,.5, 0xaaf0ff, .9); emit(true, tx+rand(.3),.3,tz+rand(.3), rand(1),rand(2,4),rand(1), 1.1,.2,.4, 0xffffff, .9); }
+      F.msg = '🦖 原子吐息橫掃城市！';
+    }
+    if(Math.random() < .03) flashScreen('#aef0ff',.18);
+  } else beam.visible = false;
+  if(t >= 23.5){                                    // 沉回地底
+    const u = Math.min(1,(t-23.5)/4.5); g.position.y = -7*u*u; shakeAmt = Math.max(shakeAmt,.12);
+    if(Math.random()<.4) emit(false, g.position.x+rand(2),.1,rand(2), rand(.4),rand(.5,1.2),rand(.4), .8,2.4,1.6, 0x8a7a64, .6);
+    F.msg = '🦖 哥吉拉退回地底，留下一片火海…';
+  }
+  if(t >= F.dur) endFx('godzilla');
+}
+
+/* ---------- 啟動／結束 ---------- */
+function castFx(name){
+  anyCast = true; idleT = 0; document.body.classList.add('dark'); $('barWrap').classList.add('active'); controls.autoRotate = true;
+  if(name === 'zombie'){ if(FXS.zombie){ FXS.zombie.t = 0; spawnZombies(40); } else { FXS.zombie = {t:0, dur:DUR.zombie, msg:''}; spawnZombies(80); } }
+  else if(name === 'meteor'){ if(FXS.meteor) FXS.meteor.t = 0; else { FXS.meteor = {t:0, dur:DUR.meteor, msg:''}; flashScreen('#ff3300',.35); } }
+  else if(name === 'godzilla'){ if(FXS.godzilla) return; godz = buildGodzilla(); godz.g.position.set(-13,-6.8,0); dyn.add(godz.g); beam = makeBeam(); FXS.godzilla = {t:0, dur:DUR.godzilla, msg:''}; }
+  else if(name === 'sage'){ castSage(); }
+  syncButtons();
+}
+function endFx(name){
+  if(name === 'zombie'){ for(const z of zombies){ if(z.visible && !z.userData.v.dead) emit(false, z.position.x,.2,z.position.z, 0,.6,0, .3,1,1, 0x5a9a63, .5); dyn.remove(z); } zombies = []; }
+  else if(name === 'meteor'){ meteors.forEach(dropMeteor); meteors = []; }
+  else if(name === 'godzilla'){ dyn.remove(godz.g); dyn.remove(godz.orb); dyn.remove(beam); godz = null; beam = null; }
+  else if(name === 'sage'){ for(const k of ['c1','c2','pillar','dome','wire']) dyn.remove(sage[k]); sage.rg.forEach(m => dyn.remove(m));
+    for(const u of U) if(u.st === 4){ u.st = 0; u.g.position.set(u.ox,u.oy,u.oz); u.g.rotation.set(0,0,0); } sage = null; shield = null; sageT = 0; }
+  FXS[name] = null; syncButtons();
+}
+function envFor(){
+  const a = Object.keys(FXS).filter(k => FXS[k]); if(!a.length) return;
+  const key = a.join('+'); if(key === envKeyNow) return; envKeyNow = key;
+  const E = {zombie:[0x14261c,0x4c8a5e,.8,0x7fc08c,.85,.016], meteor:[0x2a0a08,0xa23ae0,.7,0xff5a1a,1.5,.012], godzilla:[0x0a1424,0x35609a,.85,0x7fb2ff,1.1,.011], sage:[0x1c1038,0xd8b4ff,1.1,0xffe082,1.7,.01]};
+  const e = a.length === 1 ? E[a[0]] : (a.includes('sage') ? [0x241030,0xe0b8ff,1,0xffd48a,1.5,.012] : [0x22090f,0xa04a8a,.7,0xff5a2a,1.3,.014]);
+  setEnv(...e); starTo = a.includes('godzilla')||a.includes('zombie') ? .9 : .6;
+}
+const SCRIPT = [[0,'zombie'],[5,'meteor'],[12,'godzilla'],[13.5,'meteor'],[22,'sage']];
+const hudOrder = ['godzilla','sage','meteor','zombie'];
+function finish(){
+  const pct = maxPct; clearFX(); flashScreen('#ffffff',.5);
+  $('status').textContent = `✅ 災難結束，城市恢復平靜（最高毀壞率 ${pct}%）`;
+}
+
+document.querySelectorAll('#btns button[data-mode]').forEach(b => b.addEventListener('click', () => castFx(b.dataset.mode)));
+$('comboBtn').addEventListener('click', () => { if(script){ script = null; syncButtons(); return; } clearFX(); script = {t:0, i:0}; anyCast = true; $('barWrap').classList.add('active'); syncButtons(); });
+$('resetBtn').addEventListener('click', () => { clearFX(); $('status').textContent = '城市已重置，可任意順序施放災難'; });
+
+let last = performance.now(), T = 0, firstFrame = true;
 function tick(now){
   const dt = Math.max(0, Math.min((now-last)/1000, .05)); last = now; T += dt;
   controls.update();
   for(const f of movers) f(T);
-  if(mode){
-    elapsed += dt; $('bar').style.width = (Math.min(elapsed/DURATION,1)*100).toFixed(1)+'%';
-    boomBase = 0;
-    if(has('zombie')){
-      glowTo = .3; winMat.emissiveIntensity = (Math.random()<.2 ? 1.1 : .3);
-      boomBase = 1.6+Math.sin(T*6)*1.6; boom.color.set(0xff2a2a); boom.position.set(0,6,0);
-      let cx = 0, cz = 0, n = 0;
-      for(const z of zombies){ const d = z.userData.v;
-        if(!z.visible){ if(elapsed > d.delay) z.visible = true; else continue; }
-        const dx = d.tx-z.position.x, dz = d.tz-z.position.z, dist = Math.hypot(dx,dz);
-        if(dist < .35){ d.tx = rand(5.6); d.tz = rand(5.6); d.sp = (d.runner?1.2:.5)+Math.random()*.3; }
-        const sp = d.sp, ix = dx/(dist||1), iz = dz/(dist||1);
-        z.position.x += (ix*sp - iz*d.wob*Math.sin(T*1.3+d.ph))*dt; z.position.z += (iz*sp + ix*d.wob*Math.sin(T*1.3+d.ph))*dt;
-        z.rotation.y = Math.atan2(ix,iz);
-        const sw = Math.sin(T*sp*9+d.ph), u = z.userData;
-        u.legL.rotation.x = sw*.7; u.legR.rotation.x = -sw*.7; u.armL.rotation.x = -.2+sw*.25; u.armR.rotation.x = -.2-sw*.25;
-        z.position.y = Math.abs(sw)*.025; u.body.rotation.x = .18; u.head.rotation.z = Math.sin(T*2+d.ph)*.18;
-        if(Math.abs(z.position.x) < 6.4 && Math.abs(z.position.z) < 6.4){ d.t = (d.t||0)-dt; if(d.t <= 0){ d.t = .25; destroyAt(z.position.x,z.position.z,.5,.3,{gentle:true,style:'toxic'}); } }
-        cx += z.position.x; cz += z.position.z; n++;
-      }
-      tmrZ -= dt; if(tmrZ <= 0 && n){ tmrZ = .1; const z = zombies[(Math.random()*zombies.length)|0]; if(z.visible) emit(false, z.position.x, .1, z.position.z, rand(.15), rand(.25,.5), rand(.15), .5, 1.9, 2.4, pick([0x5a9a63,0x3f7a4a,0x74b27d]), .5, 0, .2); }
-      $('status').textContent = elapsed<5 ? '🧟 警告：未知病毒擴散，殭屍群正在包圍城市！' : elapsed<20 ? '🧟 殭屍湧入市區，建築接連淪陷！' : '🧟 整座城市已被感染……';
-    }
-    if(has('apocalypse')){
-      tmrM -= dt; if(tmrM <= 0 && elapsed < 26){ tmrM = rand(.18,.42)*(elapsed<3?1.7:1)*(mode==='combo'?1.5:1); spawnMeteor(); }
-      for(let i=meteors.length-1;i>=0;i--){ const m = meteors[i]; m.age += dt;
-        m.grp.position.addScaledVector(m.v, dt); m.core.rotation.x += dt*3; m.core.rotation.y += dt*2;
-        m.ring.material.opacity = .45+Math.sin(m.age*18)*.35;
-        for(let k=0;k<2;k++) emit(true, m.grp.position.x+rand(.1), m.grp.position.y+rand(.1), m.grp.position.z+rand(.1), rand(.4)-m.v.x*.05, rand(.4), rand(.4)-m.v.z*.05, m.r*2.2, .05, .5, pick([0xff7a1a,0xffc04a,0xff4a10]), .9);
-        if(Math.random()<.6) emit(false, m.grp.position.x, m.grp.position.y, m.grp.position.z, rand(.2), rand(.2), rand(.2), m.r*1.5, m.r*4, 1.3, 0x3a302a, .5);
-        if(m.grp.position.y <= m.r){
-          explode(m.grp.position.x, m.grp.position.z, m.big?1.9:1.05);
-          destroyAt(m.grp.position.x, m.grp.position.z, m.big?3.8:2.3, m.big?2:1.35, {style:'burn'});
-          if(m.big){ flashScreen('#ff7a2a',.5); addFire(m.tx+rand(.8), m.tz+rand(.8), 1.3, 12); }
-          dyn.remove(m.grp); dyn.remove(m.ring); m.ring.material.dispose(); meteors.splice(i,1);
-        } }
-      $('status').textContent = elapsed<4 ? '☄️ 末日浩劫：隕石雨來襲，城市面臨毀滅！' : elapsed<24 ? '☄️ 火球不斷墜落，城市陷入火海！' : '☄️ 餘燼仍在燃燒……';
-    }
-    if(has('godzilla') && godz){
-      if(!beam){ beam = makeBeam(); }
-      godzUpdate(dt);
-    }
-    if(mode === 'sage' && sage){ sageUpdate(dt); }
-    if(mode === 'combo') $('status').textContent = elapsed<6 ? '💥 複合攻擊：殭屍、隕石、哥吉拉同時來襲！' : elapsed<24 ? '💥 三種災難同時肆虐，城市全面淪陷！' : '💥 一片焦土……';
-    if(mode !== 'sage'){ const pct = Math.round(kills/Math.max(1,U.length)*100); maxPct = Math.max(maxPct,pct); $('stat').textContent = `🏚️ 毀壞率 ${pct}%　🔥 火點 ${fires.length}`; } else $('stat').textContent = `✨ 魔力 ${Math.round(Math.min(100,elapsed/20*100))}%`;
-    if(elapsed >= DURATION){ const m = mode; mode = null; const pct = maxPct; clearFX(); flashScreen('#ffffff',.5);
-      $('status').textContent = m==='sage' ? '✅ 天地重塑完成，城市恢復平靜' : `✅ 30 秒災難結束，城市已恢復平靜（最高毀壞率 ${pct}%）`; }
-  } else { boomBase = 0; glowTo = 0; }
-  glow += (glowTo-glow)*(1-Math.exp(-dt*2)); setGlow(glow); if(!mode || mode==='sage'||mode==='godzilla'||mode==='apocalypse') winMat.emissiveIntensity = glow*1.4;
+  boomBase = 0; glowTo = 0;
+  if(script){ script.t += dt; while(script.i < SCRIPT.length && script.t >= SCRIPT[script.i][0]){ castFx(SCRIPT[script.i][1]); script.i++; }
+    if(script.i >= SCRIPT.length) script = null, syncButtons(); }
+  winMat.emissiveIntensity = 0;
+  if(FXS.zombie) zombieUpdate(dt);
+  if(FXS.meteor) meteorUpdate(dt);
+  if(FXS.godzilla && godz) godzUpdate(dt);
+  if(FXS.sage && sage) sageUpdate(dt);
+  const act = hudOrder.filter(k => FXS[k]);
+  if(act.length){
+    envFor(); idleT = 0;
+    $('status').textContent = act.slice(0,2).map(k => FXS[k].msg).filter(Boolean).join('\n');
+    let rem = 0, tot = 1; for(const k of act){ const r = FXS[k].dur-FXS[k].t; if(r >= rem){ rem = r; tot = FXS[k].dur; } }
+    $('bar').style.width = ((1-rem/tot)*100).toFixed(1)+'%';
+    const pct = Math.round(kills/Math.max(1,U.length)*100); maxPct = Math.max(maxPct,pct);
+    const parts = [`🏚️ 毀壞率 ${pct}%`, `🔥 ${fires.length}`];
+    if(FXS.zombie) parts.push(`🧟 ${FXS.zombie.alive||0}`);
+    if(godz) parts.push(godz.dead ? '🦖 倒下' : `🦖 HP ${'■'.repeat(Math.max(0,godz.hp))}${'□'.repeat(Math.max(0,godz.maxhp-godz.hp))}`);
+    if(shieldOn()) parts.push(`🛡️ ${Math.ceil(shield.dur-1-shield.t)}s`);
+    $('stat').textContent = parts.join('　');
+  } else if(anyCast && !script){
+    idleT += dt; const left = Math.ceil(8-idleT);
+    $('status').textContent = `災難暫停，城市將在 ${left} 秒後恢復——可繼續追加災難`; $('bar').style.width = '100%';
+    if(idleT >= 8) finish();
+  }
+  glow += (glowTo-glow)*(1-Math.exp(-dt*2)); setGlow(glow); if(!FXS.zombie) winMat.emissiveIntensity = glow*1.4;
   updUnits(dt); updParticles(dt); updDebris(dt); updRings(dt); updFires(dt); updEnv(dt);
   boom.intensity = Math.max(boom.intensity*Math.exp(-dt*6), boomBase);
+  if(boomBase > 0){ boom.color.set(boomCol); boom.position.copy(boomPos); }
   stars.material.opacity += (starTo-stars.material.opacity)*(1-Math.exp(-dt*1.5));
   const sx = shakeAmt > .004 ? rand(shakeAmt) : 0, sy = shakeAmt > .004 ? rand(shakeAmt) : 0, sz = shakeAmt > .004 ? rand(shakeAmt) : 0;
   camera.position.x += sx; camera.position.y += sy; camera.position.z += sz; shakeAmt *= Math.exp(-dt*5);
@@ -798,7 +951,8 @@ function tick(now){
 renderer.setAnimationLoop(tick);
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 renderer.setSize(innerWidth, innerHeight);
-window.__chaos = {fast:(sec,x,y,z,tx=0,ty=.6,tz=0)=>{ controls.target.set(tx,ty,tz); window.__nr=true; for(let i=0;i<sec*20;i++) tick(last+50); window.__nr=false; if(x!==undefined){ camera.position.set(x,y,z); controls.autoRotate=false; } }, start:startDisaster, set:t => { elapsed = t; sageT = t; }, U, info:() => ({calls:renderer.info.render.calls, tris:renderer.info.render.triangles, units:U.length, kills})};
+window.__chaos = {fast:(sec,x,y,z,tx=0,ty=.6,tz=0)=>{ controls.target.set(tx,ty,tz); window.__nr=true; for(let i=0;i<sec*20;i++) tick(last+50); window.__nr=false; if(x!==undefined){ camera.position.set(x,y,z); controls.autoRotate=false; } },
+  cast:castFx, combo:()=>$('comboBtn').click(), U, FXS, info:() => ({calls:renderer.info.render.calls, units:U.length, kills, zk, hp:godz&&godz.hp, shield:shieldOn(), active:Object.keys(FXS).filter(k=>FXS[k])})};
 </script>
 </body>
 </html>
