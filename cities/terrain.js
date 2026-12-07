@@ -12,6 +12,21 @@ export function buildTerrain(E, spec, makeParts){
   const rock=M(0xb8a888), sand=M(0xe3cf9a), pave=E.pave;
   const id=(i,j)=>j*N+i, isWater=(i,j)=>i<0||j<0||i>=N||j>=N||H[id(i,j)]<=.5;
 
+  /* 內陸湖：高度資料會把湖面壓成同一個高度。找出「相連、高度完全一致、至少 6 格、四周比它高」的區塊當成水面 */
+  { const seen=new Set(), lakes=[];
+    for(let j=0;j<N;j++) for(let i=0;i<N;i++){ const k0=id(i,j), h0=H[k0]; if(h0<=.5||seen.has(k0)) continue;
+      const comp=[], st=[[i,j]]; seen.add(k0);
+      while(st.length){ const [a,b]=st.pop(); comp.push([a,b]); for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){ const x=a+da,y=b+db;
+        if(x<0||y<0||x>=N||y>=N||seen.has(id(x,y))||H[id(x,y)]!==h0) continue; seen.add(id(x,y)); st.push([x,y]); } }
+      if(comp.length<6) continue;
+      const rim=new Map(); let touchSea=false;
+      for(const [a,b] of comp) for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ const x=a+da,y=b+db;
+        if(x<0||y<0||x>=N||y>=N) continue; const v=H[id(x,y)]; if(v<=.5){ touchSea=true; continue; } if(v!==h0) rim.set(id(x,y),v); }
+      if(touchSea||rim.size<4) continue;
+      const avg=[...rim.values()].reduce((q,v)=>q+v,0)/rim.size, higher=[...rim.values()].filter(v=>v>h0).length/rim.size;
+      if(avg-h0>=2 && higher>=.6) lakes.push(comp); }
+    for(const comp of lakes) for(const [a,b] of comp) H[id(a,b)]=0; }
+
   /* 清掉過小的碎島（不貼邊、相連少於 14 格） */
   { const seen=new Set();
     for(let j=0;j<N;j++) for(let i=0;i<N;i++){ if(H[id(i,j)]<=.5||seen.has(id(i,j))) continue;
