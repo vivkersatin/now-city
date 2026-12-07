@@ -398,6 +398,9 @@ function renderPanel(){
     fav.textContent = on ? `★ 已收藏「${picked.name}」（再點一次移除）` : `☆ 收藏「${picked.name}」`;
     fav.onclick = ()=>{ saveFavs(on ? list.filter(f=>favId(f)!==favId(picked)) : [picked,...list.filter(f=>favId(f)!==favId(picked))]); renderPanel(); };
   }
+  add('h3','其他');
+  const lnk = document.createElement('a'); lnk.href = `chaos.html?c=${(picked && CITIES[picked.code]?.key) || 'taipei'}`;
+  lnk.textContent = '🎮 3D 災難模擬器'; lnk.style.cssText = 'color:inherit;font-size:14px'; pn.append(lnk);
 }
 function closePanel(){ const pn = $('panel'); pn.hidden = true; $('more').textContent = '更多 ▾'; $('more').setAttribute('aria-expanded','false'); }
 $('more').onclick = ()=>{
