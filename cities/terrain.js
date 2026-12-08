@@ -81,6 +81,11 @@ export function buildTerrain(E, spec, makeParts){
   /* 市區密度：離地標重心近的格子蓋高樓 */
   const cx=marks.reduce((a,m)=>a+m.x,0)/Math.max(1,marks.length), cz=marks.reduce((a,m)=>a+m.z,0)/Math.max(1,marks.length), dense=spec.density==='high';
 
+  /* OpenStreetMap（可能沒有）：每格 0~3 的市區密度、農地／森林、主要道路。沒有就沿用舊畫法 */
+  const O=spec.osm && typeof spec.osm.u==='string' && spec.osm.u.length===N*N ? spec.osm : null;
+  const oU=(i,j)=>+O.u[j*N+i], oF=(i,j)=>+(O.f||'')[j*N+i]||0, oR=(i,j)=>+(O.r||'')[j*N+i]||0;
+  const grass=M(0x8cb86a), crop=[M(0xd9c46a),M(0xa9c862),M(0xc9a35a)];
+  const yOf=(i,j)=>{ const h=H[id(i,j)]; return h<=.5?null:ground(h); };
   for(let j=0;j<N;j++) for(let i=0;i<N;i++){
     const x=-6+(i+.5)*cell, z=-6+(j+.5)*cell;
     if(H[id(i,j)]<=.5) continue;
@@ -88,13 +93,27 @@ export function buildTerrain(E, spec, makeParts){
     const y=shore?.06:ground(H[id(i,j)]);
     const park=parks.some(m=>Math.hypot(x-m.x,z-m.z)<m.r);
     const hh=rel(H[id(i,j)]), high=hh>=300;
-    box(x,-.1,z,cell*.995,y+.1,cell*.995,shore?sand:park?green:high?(hh>2200?stone:hh>1500?rock:green2):pave);
+    const u=O?oU(i,j):-1, fk=O?oF(i,j):0;
+    const flat=!shore&&!park&&!high;
+    const topMat=shore?sand:park?green:high?(hh>2200?stone:hh>1500?rock:green2)
+      : !O ? pave : fk===2 ? green2 : (u<=1 ? (fk===1 ? crop[(i*7+j*3)%3] : grass) : pave);
+    box(x,-.1,z,cell*.995,y+.1,cell*.995,topMat);
     box(x,-.1,z,cell,.08,cell,rock);
     if(solid.some(m=>Math.hypot(x-m.x,z-m.z)<m.r+cell*.55) || spans.some(m=>Math.hypot(x-m.x,z-m.z)<.5)) continue;
     if(high){ for(let k=0;k<3;k++) tree(x+(rnd()-.5)*cell*.8,z+(rnd()-.5)*cell*.8,hh>1800?.0:.8,y); continue; }
     if(shore&&!park){ if(rnd()<.35) tree(x+(rnd()-.5)*cell*.6,z+(rnd()-.5)*cell*.6,.6,y); continue; }
     if(park){ for(let k=0;k<2;k++) tree(x+(rnd()-.5)*cell*.8,z+(rnd()-.5)*cell*.8,.65,y); continue; }
-    const cbd=dense && Math.hypot(x-cx,z-cz)<2.6;
+    if(O && flat){                                           // 依 OSM 決定這一格怎麼長
+      if(fk===2){ for(let k=0;k<5;k++) tree(x+(rnd()-.5)*cell*.85,z+(rnd()-.5)*cell*.85,.6+rnd()*.3,y); continue; }
+      if(u===0){ if(fk===0) for(let k=0;k<2;k++) if(rnd()<.5) tree(x+(rnd()-.5)*cell*.8,z+(rnd()-.5)*cell*.8,.5,y); continue; }
+      if(u===1){
+        for(let k=0;k<(rnd()<.6?2:1);k++){ const w=.14, tall=.07+rnd()*.06, hx=x+(rnd()-.5)*cell*.6, hz=z+(rnd()-.5)*cell*.6;
+          box(hx,y,hz,w,tall,w,M([0xf1eee6,0xd8b9a0,0xc98f72][rnd()*3|0])); box(hx,y+tall,hz,w*.85,.035,w*.85,M(0xb4634a)); }
+        if(rnd()<.6) tree(x+(rnd()-.5)*cell*.7,z+(rnd()-.5)*cell*.7,.45,y);
+        continue;
+      }
+    }
+    const cbd=O ? u===3 : dense && Math.hypot(x-cx,z-cz)<2.6;
     [[-.11,-.11],[.11,.11],[.11,-.11],[-.11,.11]].forEach(([a,b],s)=>{
       if(s>1&&!cbd){ if(rnd()<.5) tree(x+a,z+b,.45,y); return; }
       if(rnd()<(cbd?.08:.45)){ tree(x+a,z+b,.5,y); return; }
@@ -103,6 +122,22 @@ export function buildTerrain(E, spec, makeParts){
       for(let yy=y+.07;yy<y+tall-.04;yy+=.11){ box(x+a,yy,z+b,w+.008,.04,w*.72,winMat); box(x+a,yy,z+b,w*.72,.04,w+.008,winMat); }
       box(x+a,y+tall,z+b,w*.8,.04,w*.8,cbd?white:M(0xb4634a));
     });
+  }
+
+  /* 主要道路：相鄰的道路格之間畫一條路（高速公路較寬） */
+  if(O){
+    const roadM=M(0x3a3f47), lineM=M(0xe8e4d4);
+    for(let j=0;j<N;j++) for(let i=0;i<N;i++){
+      const a=oR(i,j); if(!a) continue; const ya=yOf(i,j); if(ya===null) continue;
+      for(const [di,dj] of [[1,0],[0,1],[1,1],[1,-1]]){
+        const i2=i+di, j2=j+dj; if(i2<0||j2<0||i2>=N||j2>=N) continue;
+        const b=oR(i2,j2); if(!b) continue; const yb=yOf(i2,j2); if(yb===null) continue;
+        const x1=-6+(i+.5)*cell, z1=-6+(j+.5)*cell, x2=-6+(i2+.5)*cell, z2=-6+(j2+.5)*cell;
+        const len=Math.hypot(x2-x1,z2-z1)+.06, w=Math.max(a,b)===2?.17:.11, yy=Math.max(ya,yb,.06)+.012;
+        box((x1+x2)/2,yy,(z1+z2)/2,w,.012,len,roadM,Math.atan2(x2-x1,z2-z1));
+        if(Math.max(a,b)===2) box((x1+x2)/2,yy+.012,(z1+z2)/2,.016,.004,len*.9,lineM,Math.atan2(x2-x1,z2-z1));
+      }
+    }
   }
 
   /* 立起地標 */
