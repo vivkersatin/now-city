@@ -18,6 +18,7 @@ h1{font-size:28px;font-weight:700}
 #info{font-size:16px;margin-top:2px;font-variant-numeric:tabular-nums}
 footer{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);text-align:center}
 .row{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:8px}
+#wx{flex-wrap:wrap}#wx button{padding-left:11px;padding-right:11px}
 button{font:inherit;font-size:14px;color:inherit;background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:7px 11px;white-space:nowrap}
 button[aria-pressed=true]{background:rgba(255,255,255,.9);color:#1f324a;font-weight:600}
 input[type=range]{flex:1;max-width:320px;height:28px}
@@ -38,7 +39,7 @@ html.embed,.embed body{height:100%;background:transparent}
 <div id="err"></div>
 <footer>
   <div class="row" id="wx">
-    <button data-w="live" aria-pressed="true">即時天氣</button><button data-w="clear">晴</button><button data-w="cloudy">多雲</button><button data-w="rain">雨</button><button id="names" aria-pressed="true">地名</button>
+    <button data-w="live" aria-pressed="true">即時天氣</button><button data-w="clear">晴</button><button data-w="cloudy">多雲</button><button data-w="rain">雨</button><button data-w="snow">雪</button><button data-w="fog">霧</button><button data-w="storm">雷</button><button id="names" aria-pressed="true">地名</button>
   </div>
   <div class="row"><input id="time" type="range" min="0" max="1439" step="5" aria-label="時間"><button id="now" aria-pressed="true">現在</button><button id="play" aria-pressed="false">快轉</button></div>
   <small>單指旋轉、雙指縮放 · 天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</small>

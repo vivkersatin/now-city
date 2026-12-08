@@ -25,7 +25,16 @@ const scene = new THREE.Scene();
 
 /* ---------- 材質與靜態物件（同色合併，手機比較順） ---------- */
 const mats = {}, bins = {};
-const M = (color, o={}) => mats[color+JSON.stringify(o)] ||= new THREE.MeshStandardMaterial({color,roughness:.7,flatShading:true,...o});
+const snowU = {value:0};            // 積雪程度 0~1：只讓「朝上的面」變白（屋頂、草地、樹頂、路面）
+function snowify(m){
+  if(m.metalness>0 || m.roughness<.4) return m;      // 水面、玻璃不積雪
+  m.onBeforeCompile = sh => { sh.uniforms.uSnow = snowU;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow;')
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n  float snowK = smoothstep(.55,.85,dot(normalize(normal), normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))) * uSnow;\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.94,.97,1.), snowK*.93);'); };
+  m.customProgramCacheKey = () => 'snow1';
+  return m;
+}
+const M = (color, o={}) => mats[color+JSON.stringify(o)] ||= snowify(new THREE.MeshStandardMaterial({color,roughness:.7,flatShading:true,...o}));
 const winMat = new THREE.MeshStandardMaterial({color:0x39506a,roughness:.25,metalness:.35,emissive:0xffc873,emissiveIntensity:0});
 const lampMat = new THREE.MeshStandardMaterial({color:0xffe6b0,emissive:0xffd27a,emissiveIntensity:0});
 function put(geo, mat, x,y,z, ry=0, rx=0, rz=0){
@@ -164,6 +173,19 @@ for(let k=0;k<12;k++){ const g=new THREE.Group();
 const N=900, rp=new Float32Array(N*6), drop=Array.from({length:N},()=>[rnd()*12-6,rnd()*6,rnd()*12-6]);
 const rainGeo=new THREE.BufferGeometry(); rainGeo.setAttribute('position',new THREE.BufferAttribute(rp,3));
 const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xcfe4ff,transparent:true,opacity:.65})); rain.frustumCulled=false; scene.add(rain);
+const SN=600, sp=new Float32Array(SN*3), flake=Array.from({length:SN},()=>[rnd()*14-7,rnd()*6,rnd()*14-7,rnd()*6.28]);
+const snowGeo=new THREE.BufferGeometry(); snowGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
+const snowPts=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:3.2,sizeAttenuation:false,transparent:true,opacity:.92,depthWrite:false})); snowPts.frustumCulled=false; snowPts.visible=false; scene.add(snowPts);
+scene.fog=new THREE.FogExp2(0xcfd6dc,0);
+const flashLight=new THREE.PointLight(0xcfe0ff,0,70,1.2); flashLight.position.set(0,10,0); scene.add(flashLight);
+const boltGeo=new THREE.BufferGeometry(), bolt=new THREE.Line(boltGeo,new THREE.LineBasicMaterial({color:0xf4f8ff,transparent:true,opacity:.95,fog:false})); bolt.frustumCulled=false; bolt.visible=false; scene.add(bolt);
+let flashAmt=0, flashNext=3, boltT=0, snowTarget=0, snowFirst=true, wind=.7, storm=false;
+function strike(){
+  const x=rnd()*9-4.5, z=rnd()*9-4.5, pts=[]; let cx=x, cz=z;
+  for(let i=0;i<=8;i++){ const y=6.2-i*.75; pts.push(cx,Math.max(0,y),cz); cx+=(rnd()-.5)*.7; cz+=(rnd()-.5)*.7; }
+  boltGeo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3)); boltGeo.attributes.position.needsUpdate=true;
+  bolt.visible=true; boltT=.16; flashAmt=1; flashLight.position.set(x,6,z);
+}
 
 const hemi=new THREE.HemisphereLight(0xdfeaff,0x8d8274,1); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,2); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
@@ -222,21 +244,44 @@ function qWatch(now){
 /* ---------- 時間與天氣 ---------- */
 let minutes=0, followNow=true, playing=false, mode='live', live=null, rise=6.4*60, set=17.1*60;
 const taipei=()=>{ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:city.tz||'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value])); return +p.hour*60 + +p.minute; };
-const kindOf=c=>c<=1?'clear':(c<=48?'cloudy':'rain');
+/* 天氣狀態：由 WMO 天氣碼 + 雲量 + 風速換算，供天色、雲、雨、雪、霧、雷電共用 */
+const PRESET={
+  clear :{k:'clear' ,cover:.08,rain:0,snow:0,fog:0,storm:false,wind:.5},
+  cloudy:{k:'cloudy',cover:.8 ,rain:0,snow:0,fog:0,storm:false,wind:.7},
+  rain  :{k:'rain'  ,cover:.95,rain:.7,snow:0,fog:0,storm:false,wind:.9},
+  snow  :{k:'snow'  ,cover:.9 ,rain:0,snow:.75,fog:0,storm:false,wind:.4},
+  fog   :{k:'fog'   ,cover:.6 ,rain:0,snow:0,fog:1,storm:false,wind:.3},
+  storm :{k:'storm' ,cover:1  ,rain:1,snow:0,fog:0,storm:true ,wind:1.6}
+};
+function codeState(code, cover, windKmh){
+  const wind=Math.max(.3,Math.min(2.5,(windKmh||10)/18));
+  const S={k:'cloudy',cover:Math.max(0,Math.min(1,cover)),rain:0,snow:0,fog:0,storm:false,wind};
+  if(code<=1){ S.k='clear'; S.cover=Math.min(S.cover,.2); }
+  else if(code===2){ S.cover=Math.min(Math.max(S.cover,.35),.7); }
+  else if(code===3){ S.cover=Math.max(S.cover,.85); }
+  else if(code===45||code===48){ S.k='fog'; S.fog=1; S.cover=Math.max(S.cover,.6); }
+  else if(code>=51&&code<=57){ S.k='rain'; S.rain=.3; S.cover=Math.max(S.cover,.85); }
+  else if((code>=61&&code<=67)||(code>=80&&code<=82)){ S.k='rain'; S.rain=code===61||code===80?.5:code===63||code===81?.75:1; S.cover=Math.max(S.cover,.9); }
+  else if((code>=71&&code<=77)||code===85||code===86){ S.k='snow'; S.snow=code===71||code===85?.45:code===73?.7:code===77?.5:1; S.cover=Math.max(S.cover,.9); }
+  else if(code>=95){ S.k='storm'; S.rain=1; S.storm=true; S.cover=1; }
+  return S;
+}
 async function weather(){
   try{
-    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timezone=${encodeURIComponent(city.tz||'Asia/Taipei')}`);
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=${encodeURIComponent(city.tz||'Asia/Taipei')}`);
     if(!r.ok) throw 0; const d=await r.json();
-    live={temp:Math.round(d.current.temperature_2m),kind:kindOf(d.current.weather_code)};
+    const c=d.current; live={temp:Math.round(c.temperature_2m),s:codeState(c.weather_code,(c.cloud_cover??60)/100,c.wind_speed_10m)};
     const mm=s=>{ const [h,m]=s.split('T')[1].split(':'); return +h*60 + +m; };
     rise=mm(d.daily.sunrise[0]); set=mm(d.daily.sunset[0]);
   }catch(err){ live=null; }
-  info();
+  info(); sky();
 }
-const kind=()=> mode==='live' ? (live?.kind||'cloudy') : mode;
+const wstate=()=> mode==='live' ? (live?.s||PRESET.cloudy) : PRESET[mode]||PRESET.cloudy;
+const kind=()=>wstate().k;
+const wname=S=>S.k==='clear'?'晴':S.k==='cloudy'?(S.cover>.8?'陰':'多雲'):S.k==='fog'?'霧':S.k==='snow'?(S.snow<.5?'小雪':'下雪'):S.k==='storm'?'雷雨':(S.rain<.4?'小雨':S.rain<.8?'下雨':'大雨');
 function info(){
   const hh=String(minutes/60|0).padStart(2,'0'), mm=String(minutes%60|0).padStart(2,'0');
-  const name={clear:'晴',cloudy:'多雲',rain:'下雨'}[kind()];
+  const name=wname(wstate());
   const w = mode!=='live' ? name+'（預覽）' : live ? `${name} ${live.temp}°C` : '天氣暫時無法取得';
   $('info').textContent=`${hh}:${mm}　${w}`;
 }
@@ -250,12 +295,13 @@ $('play').onclick=()=>{ timeMode(false,!playing); };
 
 const C=h=>new THREE.Color(h);
 function sky(){
-  const k=kind(), grey=k!=='clear';
+  const S=wstate(), k=S.k, gr=Math.min(1,S.cover*1.15), rainy=S.rain>0;
   const day=(minutes-rise)/(set-rise);                       // 0 日出、1 日落
   const up=day>=0&&day<=1;
   const light=THREE.MathUtils.smoothstep(Math.min(minutes-rise+25,set+25-minutes),0,45);
   const warm=Math.max(0,1-Math.min(Math.abs(minutes-rise),Math.abs(minutes-set))/70);
-  const bg=C(0x101c38).lerp(C(grey?(k==='rain'?0x8d9dad:0xb3c1cd):0x9fcbee),light).lerp(C(0xffc796),warm*(grey?.25:.7));
+  const greyC=C(rainy?0x8d9dad:k==='snow'?0xc4ccd6:k==='fog'?0xcdd3d8:0xb3c1cd);
+  const bg=C(0x101c38).lerp(C(0x9fcbee).lerp(greyC,gr),light).lerp(C(0xffc796),warm*(.7-.45*gr));
   scene.background=embed?null:bg;
   // 太陽沿弧線東升西落
   const a=Math.PI*THREE.MathUtils.clamp(day,0,1);
@@ -263,21 +309,25 @@ function sky(){
   const nightDir=new THREE.Vector3(-.4,.8,.45).normalize();
   sun.position.copy(up?dir:nightDir).multiplyScalar(20);
   sun.color.set(0xffffff).lerp(C(0xff9a4d),warm); if(!up) sun.color.set(0x8fa8e0);
-  sun.intensity = up ? (grey?(k==='rain'?.8:1.3):2.4)*Math.max(light,.6) : .75;
-  hemi.intensity = .6 + light*(grey?1.1:.8) + warm*light*.5;
+  sun.intensity = up ? (2.4-(2.4-(rainy?.8:k==='fog'?1:1.3))*gr)*Math.max(light,.6) : .75;
+  hemi.intensity = .6 + light*(.8+.3*gr) + warm*light*.5;
   // 天上的太陽與月亮：固定在鏡頭背景方向，依時間由左到右畫弧
   const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0), upv=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,1), back=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,2);
   const place=(obj,f)=>{ obj.position.copy(controls.target).addScaledVector(right,-7+14*f).addScaledVector(upv,(4.6+3.2*Math.sin(Math.PI*f))*Math.min(1,camera.top*.66/7.8)).addScaledVector(back,-14); };
   const night=((minutes-set+1440)%1440)/(1440-set+rise);
   place(sunBall,THREE.MathUtils.clamp(day,0,1)); place(moon,THREE.MathUtils.clamp(night,0,1));
-  sunBall.visible=up&&k!=='rain'; moon.visible=!up&&k!=='rain';
-  stars.material.opacity=THREE.MathUtils.smoothstep(1-light,.5,1)*(grey?.25:.9);
+  sunBall.visible=up&&gr<.72; moon.visible=!up&&gr<.72;
+  stars.material.opacity=THREE.MathUtils.smoothstep(1-light,.5,1)*(.9-.65*gr);
   const dark=1-light;
   for(const [m,,k] of floodlit) m.emissiveIntensity=dark*k;
   winMat.emissiveIntensity=dark*.95; lampMat.emissiveIntensity=dark*2.2;
-  cloudMat.color.set(k==='rain'?0x9aa6b4:0xffffff).lerp(C(0x4a5674),dark*.75);
-  const n={clear:3,cloudy:9,rain:12}[k]; clouds.forEach((c,i)=>c.visible=i<n);
-  rain.visible=k==='rain';
+  cloudMat.color.set(S.storm?0x6f7a8a:rainy?0x9aa6b4:k==='snow'?0xc8d0da:0xffffff).lerp(C(0x4a5674),dark*.75);
+  const n=Math.max(2,Math.round(2+S.cover*10)); clouds.forEach((c,i)=>c.visible=i<n);
+  rain.visible=rainy; rainGeo.setDrawRange(0,Math.round(N*S.rain)*2);
+  snowPts.visible=S.snow>0; snowGeo.setDrawRange(0,Math.round(SN*S.snow));
+  snowTarget=S.snow>0?.35+.65*S.snow:0; if(still||snowFirst){ snowU.value=snowTarget; snowFirst=false; }
+  scene.fog.color.copy(bg).lerp(C(0xdfe5ea),k==='fog'?.35*light:0); scene.fog.density=S.fog*.024+(rainy?.005:0);
+  wind=S.wind; storm=S.storm;
   if(still){ sunBall.visible=moon.visible=false; clouds.forEach(c=>c.visible=false); stars.visible=false; }
   document.body.classList.toggle('night',light<.5);
   info();
@@ -309,8 +359,15 @@ function animate(now){
   if(playing){ minutes=(minutes+dt*90)%1440; $('time').value=minutes; }
   controls.update(); camera.updateMatrixWorld(); sky();
   movers.forEach(f=>f(T));
-  for(const c of clouds){ const u=c.userData; c.position.set(((u.x+T*u.v+9)%18)-9,u.y,u.z); }
-  if(rain.visible){ for(let k=0;k<N;k++){ const d=drop[k]; d[1]-=dt*7; if(d[1]<0) d[1]+=6; rp.set([d[0],d[1]+.22,d[2],d[0]+.02,d[1],d[2]],k*6); } rainGeo.attributes.position.needsUpdate=true; }
+  for(const c of clouds){ const u=c.userData; c.position.set(((u.x+T*u.v*(.6+wind*.6)+9)%18)-9,u.y,u.z); }
+  if(rain.visible){ const nR=rainGeo.drawRange.count/2, sl=.03+wind*.07, fall=7+wind*2;
+    for(let k=0;k<nR;k++){ const d=drop[k]; d[1]-=dt*fall; d[0]+=dt*wind*1.1; if(d[0]>6) d[0]-=12; if(d[1]<0) d[1]+=6; rp.set([d[0],d[1]+.22,d[2],d[0]+sl,d[1],d[2]],k*6); } rainGeo.attributes.position.needsUpdate=true; }
+  if(snowPts.visible){ const nS=snowGeo.drawRange.count;
+    for(let k=0;k<nS;k++){ const f=flake[k]; f[1]-=dt*(.55+(k%5)*.12); f[0]+=Math.sin(T*1.3+f[3])*dt*.35+dt*wind*.25; if(f[0]>7) f[0]-=14; if(f[1]<0) f[1]+=6; sp[k*3]=f[0]; sp[k*3+1]=f[1]; sp[k*3+2]=f[2]; } snowGeo.attributes.position.needsUpdate=true; }
+  if(Math.abs(snowU.value-snowTarget)>.002) snowU.value+=Math.sign(snowTarget-snowU.value)*Math.min(Math.abs(snowTarget-snowU.value),dt*.3);
+  if(storm){ flashNext-=dt; if(flashNext<=0){ strike(); flashNext=2.5+rnd()*5; if(rnd()<.4) flashNext=.25; } }
+  if(boltT>0){ boltT-=dt; if(boltT<=0) bolt.visible=false; }
+  flashAmt=Math.max(0,flashAmt-dt*5); flashLight.intensity=flashAmt*flashAmt*90;
   renderer.render(scene,camera);
   if(embed && !ready){ ready=true; parent.postMessage('3d-ready', location.origin); }
   placeLabels();
