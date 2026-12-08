@@ -232,6 +232,7 @@ function applyQuality(save){
 }
 applyQuality(false);
 window.__quality=()=>qLevel;
+window.__shot=()=>{ renderer.render(scene,camera); return renderer.domElement; };   // 主頁分享圖片用：立刻重畫一次再讀，不需要 preserveDrawingBuffer
 let qN=0,qSum=0,qPrev=0,qSkip=90;
 function qWatch(now){
   if(qPrev){ const d=now-qPrev;

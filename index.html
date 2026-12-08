@@ -28,7 +28,7 @@ header,footer{position:relative;z-index:3;width:100%}
 #info{font-size:14px;line-height:1.55;margin-top:2px;opacity:.9}
 #info:empty{display:none}
 #info .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.25em;vertical-align:baseline}
-#more{font-size:12px;padding:2px 10px;margin-top:4px;background:rgba(255,255,255,.28)}
+#more,#share{font-size:12px;padding:2px 10px;margin-top:4px;background:rgba(255,255,255,.28)}
 #panel{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(92vw,420px);max-height:56vh;overflow-y:auto;z-index:20;color:#1f324a;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:left;font-size:15px}
 #panel[hidden]{display:none}
 #panel h3{font-size:13px;font-weight:600;margin:12px 0 6px;opacity:.65}
@@ -75,7 +75,7 @@ body.show3d #fx{display:none}
     <div id="place">定位中…</div>
     <div id="weather"></div>
     <div id="info"></div>
-    <button id="more" type="button" aria-expanded="false">更多 ▾</button>
+    <button id="more" type="button" aria-expanded="false">更多 ▾</button> <button id="share" type="button" aria-label="分享圖片">📷 分享</button>
     <section id="panel" hidden></section>
   </header>
   <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
@@ -625,6 +625,32 @@ $('search').onsubmit = async e=>{
   }catch(err){ if(id===searchId) message('搜尋失敗，請稍後再試'); }
 };
 $('q').addEventListener('input',()=>{ searchId++; message(''); });
+
+/* 分享圖片：把目前的城市畫面、時間、地點、天氣合成一張 1080×1440 的圖 */
+$('share').onclick = async ()=>{
+  const btn = $('share'); btn.disabled = true;
+  try{
+    const W=1080, Hh=1440, c=document.createElement('canvas'); c.width=W; c.height=Hh; const g=c.getContext('2d');
+    const st=getComputedStyle(document.documentElement), top=st.getPropertyValue('--top').trim()||'#b4cadd', bot=st.getPropertyValue('--bottom').trim()||'#dde7ef', ink=getComputedStyle(document.body).color;
+    const bg=g.createLinearGradient(0,0,0,Hh); bg.addColorStop(0,top); bg.addColorStop(1,bot); g.fillStyle=bg; g.fillRect(0,0,W,Hh);
+    let src=null, sw=0, sh=0;
+    try{ const cv = frame && $('stage').classList.contains('is3d') && frame.contentWindow.__shot && frame.contentWindow.__shot(); if(cv && cv.width){ src=cv; sw=cv.width; sh=cv.height; } }catch(e){}
+    if(!src){ const im=$('city'); if(im.naturalWidth){ src=im; sw=im.naturalWidth; sh=im.naturalHeight; } }
+    if(src){ const k=Math.min((W*1.02)/sw,(Hh*.56)/sh), w=sw*k, h=sh*k; g.drawImage(src,(W-w)/2,Hh*.27+((Hh*.56)-h)/2,w,h); }
+    g.fillStyle=ink; g.textAlign='center'; g.textBaseline='alphabetic';
+    const F='-apple-system,"PingFang TC","Noto Sans TC",sans-serif', say=(t,y,px,wt=400,a=1)=>{ g.globalAlpha=a; g.font=`${wt} ${px}px ${F}`; g.fillText(t,W/2,y,W-80); g.globalAlpha=1; };
+    say($('date').textContent.trim(),96,36,500,.85);
+    say($('time').textContent.replace(/\s+/g,' ').trim().slice(0,5),226,150,200);
+    say($('place').textContent.trim(),312,58,700);
+    say($('weather').textContent.replace(/\s+/g,' ').trim(),372,34,500,.9);
+    say('此刻 · vivkersatin.github.io/now-city',Hh-44,24,500,.55);
+    const blob = await new Promise(r=>c.toBlob(r,'image/png'));
+    const file = new File([blob], `now-city-${Date.now()}.png`, {type:'image/png'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'此刻'}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=file.name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }catch(e){ console.error(e); }
+  finally{ btn.disabled = false; }
+};
 $('back').onclick = ()=>show(null);
 
 /* 天氣特效：雲、雨、雪、霧、星星 */

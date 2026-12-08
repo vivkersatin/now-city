@@ -35,6 +35,13 @@ export function buildTerrain(E, spec, makeParts){
         if(x<0||y<0||x>=N||y>=N||seen.has(id(x,y))||H[id(x,y)]<=.5) continue; seen.add(id(x,y)); st.push([x,y]); } }
       if(comp.length<14 && !comp.some(k=>k%N===0||k%N===N-1||k<N||k>=N*(N-1))) comp.forEach(k=>H[k]=0); } }
 
+  /* OSM 的湖、水庫：整格改成水面（地標所在的格子保留）。要放在平滑地形之前 */
+  { const Wd=spec.osm && typeof spec.osm.w==='string' && spec.osm.w.length===N*N ? spec.osm.w : null;
+    if(Wd){
+      const keep=new Set(spec.items.filter(it=>Number.isFinite(it.lat)&&Number.isFinite(it.lon)).map(it=>{
+        const i=Math.max(0,Math.min(N-1,Math.floor((wx(it.lon)+6)/cell))), j=Math.max(0,Math.min(N-1,Math.floor((wz(it.lat)+6)/cell))); return id(i,j); }));
+      for(let k=0;k<N*N;k++) if(Wd[k]==='2' && H[k]>.5 && !keep.has(k)) H[k]=0; } }
+
   /* 讓零件可以縮小、旋轉並貼在地形上 */
   const off={x:0,y:0,z:0,k:1,rot:0};
   const put=(g,m,x,y,z,...r)=>{
@@ -136,6 +143,20 @@ export function buildTerrain(E, spec, makeParts){
         const len=Math.hypot(x2-x1,z2-z1)+.06, w=Math.max(a,b)===2?.17:.11, yy=Math.max(ya,yb,.06)+.012;
         box((x1+x2)/2,yy,(z1+z2)/2,w,.012,len,roadM,Math.atan2(x2-x1,z2-z1));
         if(Math.max(a,b)===2) box((x1+x2)/2,yy+.012,(z1+z2)/2,.016,.004,len*.9,lineM,Math.atan2(x2-x1,z2-z1));
+      }
+    }
+  }
+
+  /* 河流：相鄰的河流格之間畫一條藍色細帶（低於道路，橋樑讓路壓過去） */
+  if(O && typeof O.w==='string' && O.w.length===N*N){
+    const riverM=M(0x4a86b8), oW=(i,j)=>O.w[j*N+i]==='1';
+    for(let j=0;j<N;j++) for(let i=0;i<N;i++){
+      if(!oW(i,j)) continue; const ya=yOf(i,j); if(ya===null) continue;
+      for(const [di,dj] of [[1,0],[0,1],[1,1],[1,-1]]){
+        const i2=i+di, j2=j+dj; if(i2<0||j2<0||i2>=N||j2>=N||!oW(i2,j2)) continue; const yb=yOf(i2,j2); if(yb===null) continue;
+        const x1=-6+(i+.5)*cell, z1=-6+(j+.5)*cell, x2=-6+(i2+.5)*cell, z2=-6+(j2+.5)*cell, len=Math.hypot(x2-x1,z2-z1)+.08;
+        if(solid.some(m=>Math.hypot((x1+x2)/2-m.x,(z1+z2)/2-m.z)<m.r)) continue;
+        box((x1+x2)/2,Math.max(ya,yb,.06)+.004,(z1+z2)/2,.2,.01,len,riverM,Math.atan2(x2-x1,z2-z1));
       }
     }
   }
