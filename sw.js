@@ -1,6 +1,6 @@
 // Service Worker：預先快取核心檔案，離線時還能開啟外殼。
 // 程式與頁面「先連網路、失敗才用快取」，這樣更新後重新整理一次就會拿到新版；圖片則先用快取、背景更新。
-const CACHE_NAME = 'now-city-v2';
+const CACHE_NAME = 'now-city-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -41,7 +41,7 @@ self.addEventListener('fetch', event => {
   const isImage = url.pathname.includes('/img/');
   event.respondWith(caches.open(CACHE_NAME).then(async cache => {
     const cached = await cache.match(key);
-    const fetched = fetch(req).then(res => {
+    const fetched = fetch(req, {cache: 'no-cache'}).then(res => {
       if (res && res.ok && res.status === 200) cache.put(key, res.clone());
       return res;
     });

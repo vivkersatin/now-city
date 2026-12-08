@@ -190,6 +190,35 @@ function resize(){
 }
 addEventListener('resize',resize); resize();
 
+/* 自適應畫質：量測實際幀率，太慢就逐級降低像素比與陰影；結果記 24 小時，下次開啟直接沿用。?q=0~3 可強制指定 */
+const QUALITY=[ {pr:Math.min(devicePixelRatio,2),shadow:2048}, {pr:Math.min(devicePixelRatio,1.5),shadow:1024}, {pr:1,shadow:1024}, {pr:1,shadow:0} ];
+let qLevel=0, qForced=false;
+try{
+  const f=new URLSearchParams(location.search).get('q');
+  if(f!==null && /^[0-3]$/.test(f)){ qLevel=+f; qForced=true; }
+  else{ const s=JSON.parse(localStorage.getItem('now-city-q')||'null'); if(s && s.l>=0 && s.l<QUALITY.length && Date.now()-s.t<864e5) qLevel=s.l; }
+}catch(e){}
+function applyQuality(save){
+  const q=QUALITY[qLevel];
+  renderer.setPixelRatio(q.pr);
+  const wasOn=renderer.shadowMap.enabled;
+  renderer.shadowMap.enabled=q.shadow>0;
+  if(q.shadow>0 && sun.shadow.mapSize.x!==q.shadow){ sun.shadow.mapSize.set(q.shadow,q.shadow); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
+  if(wasOn!==renderer.shadowMap.enabled) scene.traverse(o=>{ if(o.material) [].concat(o.material).forEach(m=>m.needsUpdate=true); });
+  resize();
+  if(save && !qForced) try{ localStorage.setItem('now-city-q',JSON.stringify({l:qLevel,t:Date.now()})); }catch(e){}
+}
+applyQuality(false);
+window.__quality=()=>qLevel;
+let qN=0,qSum=0,qPrev=0,qSkip=90;
+function qWatch(now){
+  if(qPrev){ const d=now-qPrev;
+    if(d<1000){ if(qSkip>0) qSkip--; else{ qSum+=d; qN++;
+      if(qN>=90){ const avg=qSum/qN; qN=qSum=0;
+        if(avg>40 && qLevel<QUALITY.length-1 && !qForced){ qLevel++; applyQuality(true); qSkip=45; } } } } }
+  qPrev=now;
+}
+
 /* ---------- 時間與天氣 ---------- */
 let minutes=0, followNow=true, playing=false, mode='live', live=null, rise=6.4*60, set=17.1*60;
 const taipei=()=>{ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:city.tz||'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value])); return +p.hour*60 + +p.minute; };
@@ -275,6 +304,7 @@ function placeLabels(){
   }
 }
 function animate(now){
+  qWatch(now);
   const dt=Math.max(0,Math.min((now-last)/1000,.05)); last=now; if(!calm) T+=dt;
   if(playing){ minutes=(minutes+dt*90)%1440; $('time').value=minutes; }
   controls.update(); camera.updateMatrixWorld(); sky();
