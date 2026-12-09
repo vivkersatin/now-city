@@ -26,9 +26,13 @@ export default function buildRing(E, R, D){
       else if(H[k]<B.h*2.2&&dist<B.r*1.15&&f!==2) u=Math.max(u,1);
       if(rel(H[k])>=B.h*2.6&&u<3) { f=2; u=0; } }
     U[k]=u; F[k]=f; }
+  { const U0=U.slice(); for(let k=0;k<N*N;k++){ if(U0[k]>=2||H[k]<=.5) continue; const i=k%N,j=(k/N)|0;
+      let near=false; for(let a=-1;a<=1&&!near;a++) for(let b=-1;b<=1;b++){ const ii=i+a,jj=j+b; if(ii<0||jj<0||ii>=N||jj>=N) continue; if(U0[jj*N+ii]>=2){near=true;break;} }
+      if(near&&(!B||rel(H[k])<B.h*2.2)){ U[k]=Math.max(U[k],1); if(F[k]===2) F[k]=0; } } }
   const isWat=k=>H[k]<=.5||code(O.w,k)===2, yOf=(mx,mz)=>{ const k=at(mx,mz); return k<0||isWat(k)?null:ground(H[k]); };
   const small=(x,z,w,h,c,far)=>{ box(x,0,z,w,h,w,M(c)); if(far>4) return;      // 遠處不做窗戶、屋頂，省面數
     box(x,.06,z,w+.012,h-.1,w*.7,winMat); box(x,.06,z,w*.7,h-.1,w+.012,winMat); if(far<8) box(x,h,z,w*.55,.05,w*.55,white); };
+  const B2=(B&&B.h)||45, darkG=M(0x4b7440), lightG=M(0x86a866), rockM=M(0x9c9a8a);
   const tones=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9cfbb,0xa9bccb,0xe4d3a1];
   for(let mz=lo;mz<=hi;mz++) for(let mx=lo;mx<=hi;mx++){
     if(!inRing(mx,mz)) continue; const k=at(mx,mz), x=mx+.5, z=mz+.5; if(k<0) continue;
@@ -36,7 +40,8 @@ export default function buildRing(E, R, D){
     if(isWat(k)){ box(x,-.1,z,1,.05,1,water); continue; }
     const y=ground(H[k]), u=U[k], f=F[k], high=rel(H[k])>=300;
     const shore=y<.15&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{ const q=at(mx+a,mz+b); return q>=0&&isWat(q); });
-    const topMat=shore?sand:high?green2:f===2?green2:u<=1?(f===1?crop[(mx*7+mz*3&3)%3]:grass):pave;
+    const rr=rel(H[k]), forestMat=rr>=B2*3?rockM:rr>=B2*1.8?lightG:rr>=B2*1.2?green2:darkG;
+    const topMat=shore?sand:high?rockM:f===2?forestMat:u<=1?(f===1?crop[(mx*7+mz*3&3)%3]:grass):pave;
     box(x,-.1,z,.995,y+.1,.995,topMat);
     if(high||f===2){ for(let q=0;q<(high?3:5);q++) tree(x+(rnd()-.5)*.85,z+(rnd()-.5)*.85,.6+rnd()*.3,y); continue; }
     if(shore){ if(rnd()<.4) tree(x+(rnd()-.5)*.6,z+(rnd()-.5)*.6,.6,y); continue; }
@@ -65,7 +70,7 @@ export default function buildRing(E, R, D){
         if(!has(mx+di,mz+dj)) continue; if(di&&dj&&(has(mx+di,mz)||has(mx,mz+dj))) continue;      // 斜線只在沒有直角相連時才畫
         const x2=x1+di*.5, z2=z1+dj*.5, len=Math.hypot(x2-x1,z2-z1)+.05, w=typeof wd==='function'?wd(k,on.get((mx+di)+','+(mz+dj))):wd;
         box((x1+x2)/2,ya+dy,(z1+z2)/2,w,.012,len,mat,Math.atan2(x2-x1,z2-z1)); } } };
-  strip(roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.17:.11,.012,k=>code(O.r,k)===2||(code(O.r,k)===1&&U[k]<3),4);
+  strip(roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.17:.11,.012,k=>F[k]!==2&&!(B&&H[k]>=B.h*2)&&(code(O.r,k)===2||(code(O.r,k)===1&&U[k]<3)),4);
   strip(riverM,.24,.004,k=>code(O.w,k)===1&&(!B||H[k]<B.h*1.8),5);     // 只畫低地的大河，山區小溪不畫
   for(const [text,lat,lon,y] of D.labels||[]){ const x=(lon-D.at.lon)*111*Math.cos(D.at.lat*Math.PI/180), z=-(lat-D.at.lat)*111;
     if(Math.abs(x)<=6+R&&Math.abs(z)<=6+R&&!(Math.abs(x)<6&&Math.abs(z)<6)) E.label(text,x,y??.9,z); }
