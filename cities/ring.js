@@ -13,7 +13,7 @@ export default function buildRing(E, R, D){
       H[k]=s/w; } }
   const win=[]; for(let mz=lo;mz<=hi;mz++) for(let mx=lo;mx<=hi;mx++) if(inRing(mx,mz)){ const k=at(mx,mz); if(k>=0&&H[k]>.5) win.push(H[k]); }
   win.sort((a,b)=>a-b); const base=win.length?win[Math.floor(win.length*.05)]:0, rel=h=>Math.max(0,h-base), hmax=win.length?rel(win[win.length-1]):0;
-  const top=hmax>600?1.9:hmax>250?1.2:.5, sc=Math.max(hmax,300), ground=h=>h<=.5?null:Math.min(top,Math.pow(rel(h)/sc,.8)*top);
+  const top=hmax>600?2.5:hmax>250?1.6:.6, sc=Math.max(hmax,300), ground=h=>h<=.5?null:Math.min(top,Math.pow(rel(h)/sc,.8)*top);
   const grass=M(0x8cb86a), crop=[M(0xd9c46a),M(0xa9c862),M(0xc9a35a)], sand=M(0xe3cf9a), riverM=M(0x4a86b8), roadM=M(0x3a3f47), lineM=M(0xe8e4d4);
   const code=(s,k)=>s&&s[k]?+s[k]:0;
   /* OSM 在臺灣很少標市區範圍：用海拔補一個合理的預設。盆地低地（海拔低、離核心近）當市區，山坡當森林 */
@@ -41,7 +41,7 @@ export default function buildRing(E, R, D){
     const y=ground(H[k]), u=U[k], f=F[k], high=rel(H[k])>=300;
     const shore=y<.15&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{ const q=at(mx+a,mz+b); return q>=0&&isWat(q); });
     const rr=rel(H[k]), forestMat=rr>=B2*3?rockM:rr>=B2*1.8?lightG:rr>=B2*1.2?green2:darkG;
-    const topMat=shore?sand:high?rockM:f===2?forestMat:u<=1?(f===1?crop[(mx*7+mz*3&3)%3]:grass):pave;
+    const topMat=shore?sand:high?rockM:f===2?forestMat:(u<=1||(u===2&&d>1.5))?(f===1?crop[(mx*7+mz*3&3)%3]:grass):pave;
     box(x,-.1,z,.995,y+.1,.995,topMat);
     if(high||f===2){ for(let q=0;q<(high?3:5);q++) tree(x+(rnd()-.5)*.85,z+(rnd()-.5)*.85,.6+rnd()*.3,y); continue; }
     if(shore){ if(rnd()<.4) tree(x+(rnd()-.5)*.6,z+(rnd()-.5)*.6,.6,y); continue; }
