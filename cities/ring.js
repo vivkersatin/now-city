@@ -21,7 +21,8 @@ export default function buildRing(E, R, D){
   const U=new Uint8Array(N*N), F=new Uint8Array(N*N);
   for(let k=0;k<N*N;k++){ let u=code(O.u,k), f=code(O.f,k);
     if(B&&H[k]>.5){ const dist=kmC(k);
-      if(H[k]<B.h&&dist<B.r&&f!==2) u=Math.max(u,dist<B.r*.7?3:2);
+      if(H[k]<B.h*1.4) f=0;                      // OSM 森林的外框常比實際大很多：低地不接受森林判定
+      if(H[k]<B.h&&dist<B.r) u=Math.max(u,dist<B.r*.7?3:2);
       else if(H[k]<B.h*2.2&&dist<B.r*1.15&&f!==2) u=Math.max(u,1);
       if(rel(H[k])>=B.h*2.6&&u<3) { f=2; u=0; } }
     U[k]=u; F[k]=f; }
@@ -65,7 +66,7 @@ export default function buildRing(E, R, D){
         const x2=x1+di*.5, z2=z1+dj*.5, len=Math.hypot(x2-x1,z2-z1)+.05, w=typeof wd==='function'?wd(k,on.get((mx+di)+','+(mz+dj))):wd;
         box((x1+x2)/2,ya+dy,(z1+z2)/2,w,.012,len,mat,Math.atan2(x2-x1,z2-z1)); } } };
   strip(roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.17:.11,.012,k=>code(O.r,k)===2||(code(O.r,k)===1&&U[k]<3),4);
-  strip(riverM,.24,.004,k=>code(O.w,k)===1,5);
+  strip(riverM,.24,.004,k=>code(O.w,k)===1&&(!B||H[k]<B.h*1.8),5);     // 只畫低地的大河，山區小溪不畫
   for(const [text,lat,lon,y] of D.labels||[]){ const x=(lon-D.at.lon)*111*Math.cos(D.at.lat*Math.PI/180), z=-(lat-D.at.lat)*111;
     if(Math.abs(x)<=6+R&&Math.abs(z)<=6+R&&!(Math.abs(x)<6&&Math.abs(z)<6)) E.label(text,x,y??.9,z); }
 }
