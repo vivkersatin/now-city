@@ -117,7 +117,9 @@ export default function buildRing(E, R, D){
       if(isWatF(k)){ box(x,-.1,z,s,.05,s,water); continue; }
       const kp=inKeep(x,z), y=ground(FH[k])*flat(x,z), rr=rel(FH[k]);
       const m=dm[k], park=F.g&&F.g[k]==='1', f=code(FO.f,k);
-      let u=m>=7?3:m>=3.5?2:m>=1?1:0, forest=f===2&&u<2;
+      let u=m>=7?3:m>=3.5?2:m>=1?1:0;
+      if(B&&FH[k]<B.h*.8&&Math.hypot(x,z)<B.r){ u=Math.max(u,FH[k]<B.h*.5&&Math.hypot(x,z)<7?3:2); }      // 盆地底部：街道資料不足的地方也當市區（OSM 在臺灣漏很多）
+      let forest=f===2&&u<2&&(!B||FH[k]>=B.h*.8);      // 低地的 OSM 森林外框常常蓋過市區，不採用
       if(park){ u=0; forest=false; }
       if(rr>=B2*2.6&&u<3){ forest=true; u=0; }
       const shore=y<.15&&[[1,0],[-1,0],[0,1],[0,-1]].some(([da,db])=>{ const q=fat(a+da,b+db); return q>=0&&isWatF(q); });
