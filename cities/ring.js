@@ -96,7 +96,12 @@ export default function buildRing(E, R, D){
   if(REAL){
     const FN=F.n, fh=FN/2, s=.25, K=4, FO=F.osm, lm=Math.min(lim,10);
     const fat=(a,b)=>{ const i=fh-1-a, j=fh-1-b; return i<0||j<0||i>=FN||j>=FN ? -1 : j*FN+i; };
-    const FH=smooth(F.h,FN,1), a0=-lm*K, a1=lm*K-1;
+    const hRaw=F.h.slice();      // 只有「和地圖邊緣相連的低地」才算海；內陸高度 ≤0 的格子多半是 DEM 的空洞或河床，當成陸地（補成附近的高度）
+    { const sea=new Uint8Array(FN*FN), st=[]; for(let k=0;k<FN*FN;k++){ const i=k%FN, j=(k/FN)|0; if((i===0||j===0||i===FN-1||j===FN-1)&&hRaw[k]<=.5){ sea[k]=1; st.push(k); } }
+      while(st.length){ const k=st.pop(), i=k%FN, j=(k/FN)|0; for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=i+di,b=j+dj; if(a<0||b<0||a>=FN||b>=FN) continue; const q=b*FN+a; if(!sea[q]&&hRaw[q]<=.5){ sea[q]=1; st.push(q); } } }
+      for(let it=0;it<3;it++) for(let k=0;k<FN*FN;k++){ if(hRaw[k]>.5||sea[k]) continue; const i=k%FN, j=(k/FN)|0; let sum=0,w=0; for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=i+di,b=j+dj; if(a<0||b<0||a>=FN||b>=FN) continue; const v=hRaw[b*FN+a]; if(v>.5){ sum+=v; w++; } } hRaw[k]=w?sum/w:2; }
+      for(let k=0;k<FN*FN;k++) if(hRaw[k]<=.5&&!sea[k]) hRaw[k]=2; }
+    const FH=smooth(hRaw,FN,1), a0=-lm*K, a1=lm*K-1;
     const dm=new Float32Array(FN*FN);                       // 街道密度：3×3 平均，讓市區範圍連成一片
     for(let k=0;k<FN*FN;k++){ const i=k%FN, j=(k/FN)|0; let sum=0,w=0;
       for(let dj=-1;dj<=1;dj++) for(let di=-1;di<=1;di++){ const a=i+di,b=j+dj; if(a<0||b<0||a>=FN||b>=FN) continue; const q=di||dj?1:2; sum+=(+F.d[b*FN+a]||0)*q; w+=q; }
