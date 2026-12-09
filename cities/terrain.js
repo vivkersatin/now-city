@@ -27,8 +27,8 @@ export function buildTerrain(E, spec, makeParts){
       if(avg-h0>=2 && higher>=.6) lakes.push(comp); }
     for(const comp of lakes) for(const [a,b] of comp) H[id(a,b)]=0; }
 
-  /* 清掉過小的碎島（不貼邊、相連少於 14 格） */
-  { const seen=new Set();
+  /* 清掉過小的碎島（不貼邊、相連少於 14 格）。海佔大半的群島（澎湖）不清，否則島都不見了 */
+  if(H.filter(v=>v>.5).length>N*N*.2){ const seen=new Set();
     for(let j=0;j<N;j++) for(let i=0;i<N;i++){ if(H[id(i,j)]<=.5||seen.has(id(i,j))) continue;
       const comp=[], st=[[i,j]]; seen.add(id(i,j));
       while(st.length){ const [a,b]=st.pop(); comp.push(id(a,b)); for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){ const x=a+da,y=b+db;
@@ -36,7 +36,7 @@ export function buildTerrain(E, spec, makeParts){
       if(comp.length<14 && !comp.some(k=>k%N===0||k%N===N-1||k<N||k>=N*(N-1))) comp.forEach(k=>H[k]=0); } }
 
   /* OSM 的湖、水庫：整格改成水面（地標所在的格子保留）。要放在平滑地形之前 */
-  { const Wd=spec.osm && typeof spec.osm.w==='string' && spec.osm.w.length===N*N ? spec.osm.w : null;
+  { const Wd=spec.osm && spec.osm.v>=3 && typeof spec.osm.w==='string' && spec.osm.w.length===N*N ? spec.osm.w : null;   // v3 之前的湖資料不可靠（會把農地畫成水），不採用
     if(Wd){
       const keep=new Set(spec.items.filter(it=>Number.isFinite(it.lat)&&Number.isFinite(it.lon)).map(it=>{
         const i=Math.max(0,Math.min(N-1,Math.floor((wx(it.lon)+6)/cell))), j=Math.max(0,Math.min(N-1,Math.floor((wz(it.lat)+6)/cell))); return id(i,j); }));
