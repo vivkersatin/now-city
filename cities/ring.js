@@ -16,6 +16,15 @@ export default function buildRing(E, R, D){
   const top=hmax>600?1.9:hmax>250?1.2:.5, sc=Math.max(hmax,300), ground=h=>h<=.5?null:Math.min(top,Math.pow(rel(h)/sc,.8)*top);
   const grass=M(0x8cb86a), crop=[M(0xd9c46a),M(0xa9c862),M(0xc9a35a)], sand=M(0xe3cf9a), riverM=M(0x4a86b8), roadM=M(0x3a3f47), lineM=M(0xe8e4d4);
   const code=(s,k)=>s&&s[k]?+s[k]:0;
+  /* OSM 在臺灣很少標市區範圍：用海拔補一個合理的預設。盆地低地（海拔低、離核心近）當市區，山坡當森林 */
+  const B=D.basin||null, kmC=k=>{ const i=k%N, j=(k/N)|0; return Math.hypot(half-1-i+.5,half-1-j+.5); };
+  const U=new Uint8Array(N*N), F=new Uint8Array(N*N);
+  for(let k=0;k<N*N;k++){ let u=code(O.u,k), f=code(O.f,k);
+    if(B&&H[k]>.5){ const dist=kmC(k);
+      if(H[k]<B.h&&dist<B.r&&f!==2) u=Math.max(u,dist<B.r*.7?3:2);
+      else if(H[k]<B.h*2.2&&dist<B.r*1.15&&f!==2) u=Math.max(u,1);
+      if(rel(H[k])>=B.h*2.6&&u<3) { f=2; u=0; } }
+    U[k]=u; F[k]=f; }
   const isWat=k=>H[k]<=.5||code(O.w,k)===2, yOf=(mx,mz)=>{ const k=at(mx,mz); return k<0||isWat(k)?null:ground(H[k]); };
   const small=(x,z,w,h,c,far)=>{ box(x,0,z,w,h,w,M(c)); if(far>4) return;      // 遠處不做窗戶、屋頂，省面數
     box(x,.06,z,w+.012,h-.1,w*.7,winMat); box(x,.06,z,w*.7,h-.1,w+.012,winMat); if(far<8) box(x,h,z,w*.55,.05,w*.55,white); };
@@ -24,7 +33,7 @@ export default function buildRing(E, R, D){
     if(!inRing(mx,mz)) continue; const k=at(mx,mz), x=mx+.5, z=mz+.5; if(k<0) continue;
     const d=Math.max(0,Math.abs(x)-6,Math.abs(z)-6);
     if(isWat(k)){ box(x,-.1,z,1,.05,1,water); continue; }
-    const y=ground(H[k]), u=code(O.u,k), f=code(O.f,k), high=rel(H[k])>=300;
+    const y=ground(H[k]), u=U[k], f=F[k], high=rel(H[k])>=300;
     const shore=y<.15&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{ const q=at(mx+a,mz+b); return q>=0&&isWat(q); });
     const topMat=shore?sand:high?green2:f===2?green2:u<=1?(f===1?crop[(mx*7+mz*3&3)%3]:grass):pave;
     box(x,-.1,z,.995,y+.1,.995,topMat);
@@ -40,14 +49,23 @@ export default function buildRing(E, R, D){
       small(x+a,z+b,.34,(u===3?.18+rnd()*.5:.12+rnd()*.26)*(1-clamp(d/(R+8),0,.4)),tones[rnd()*tones.length|0],d);
     }
   }
-  /* 主要道路、河流：相鄰格之間畫一條帶 */
-  const strip=(mat,w,dy,lvl)=>{ for(let mz=lo;mz<=hi;mz++) for(let mx=lo;mx<=hi;mx++){
-      if(!inRing(mx,mz)) continue; const k=at(mx,mz); if(k<0||!lvl(k)) continue; const ya=yOf(mx,mz); if(ya===null) continue;
-      for(const [di,dj] of [[1,0],[0,1],[1,1],[1,-1]]){ const m2=mx+di, n2=mz+dj; if(!inRing(m2,n2)) continue; const k2=at(m2,n2); if(k2<0||!lvl(k2)) continue; const yb=yOf(m2,n2); if(yb===null) continue;
-        const x1=mx+.5,z1=mz+.5,x2=m2+.5,z2=n2+.5, len=Math.hypot(x2-x1,z2-z1)+.06, wd=typeof w==='function'?w(k,k2):w;
-        box((x1+x2)/2,Math.max(ya,yb)+dy,(z1+z2)/2,wd,.012,len,mat,Math.atan2(x2-x1,z2-z1)); } } };
-  strip(roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.17:.11,.012,k=>code(O.r,k)>0);
-  strip(riverM,.2,.004,k=>code(O.w,k)===1);
+  /* 主要道路、河流：每格各畫自己那一半（貼著自己的高度，不會懸空）；去掉多餘的斜線與過短的碎段 */
+  const strip=(mat,wd,dy,lvl,minComp)=>{
+    const on=new Map();
+    for(let mz=lo;mz<=hi;mz++) for(let mx=lo;mx<=hi;mx++){ if(!inRing(mx,mz)) continue; const k=at(mx,mz); if(k>=0&&lvl(k)&&yOf(mx,mz)!==null) on.set(mx+','+mz,k); }
+    const seen=new Set(), keep=new Set();
+    for(const key of on.keys()){ if(seen.has(key)) continue; const comp=[], st=[key]; seen.add(key);
+      while(st.length){ const c=st.pop(); comp.push(c); const [cx,cz]=c.split(',').map(Number);
+        for(let dz=-1;dz<=1;dz++) for(let dx=-1;dx<=1;dx++){ const n=(cx+dx)+','+(cz+dz); if((dx||dz)&&on.has(n)&&!seen.has(n)){ seen.add(n); st.push(n); } } }
+      if(comp.length>=minComp) comp.forEach(c=>keep.add(c)); }
+    const has=(mx,mz)=>keep.has(mx+','+mz);
+    for(const key of keep){ const [mx,mz]=key.split(',').map(Number), k=on.get(key), ya=yOf(mx,mz), x1=mx+.5, z1=mz+.5;
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+        if(!has(mx+di,mz+dj)) continue; if(di&&dj&&(has(mx+di,mz)||has(mx,mz+dj))) continue;      // 斜線只在沒有直角相連時才畫
+        const x2=x1+di*.5, z2=z1+dj*.5, len=Math.hypot(x2-x1,z2-z1)+.05, w=typeof wd==='function'?wd(k,on.get((mx+di)+','+(mz+dj))):wd;
+        box((x1+x2)/2,ya+dy,(z1+z2)/2,w,.012,len,mat,Math.atan2(x2-x1,z2-z1)); } } };
+  strip(roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.17:.11,.012,k=>code(O.r,k)===2||(code(O.r,k)===1&&U[k]<3),4);
+  strip(riverM,.24,.004,k=>code(O.w,k)===1,5);
   for(const [text,lat,lon,y] of D.labels||[]){ const x=(lon-D.at.lon)*111*Math.cos(D.at.lat*Math.PI/180), z=-(lat-D.at.lat)*111;
     if(Math.abs(x)<=6+R&&Math.abs(z)<=6+R&&!(Math.abs(x)<6&&Math.abs(z)<6)) E.label(text,x,y??.9,z); }
 }

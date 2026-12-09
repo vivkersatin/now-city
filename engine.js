@@ -163,7 +163,7 @@ const ENV={THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windo
 city.build(ENV);
 if(RING){      // 精緻版的真實外圍：資料由 Worker 的 /ring 提供（海拔＋OSM，約 1 公里一格）
   try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}`,{signal:AbortSignal.timeout(8000)}), j=await r.json();
-    if(j.ready) (await import('./cities/ring.js')).default(ENV,RING,{...j.data,at:j.at,labels:city.ring.labels});
+    if(j.ready) (await import('./cities/ring.js')).default(ENV,RING,{...j.data,at:j.at,labels:city.ring.labels,basin:city.ring.basin});
     else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); } }
 for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
 for(const {mat,list} of Object.values(bins)){
