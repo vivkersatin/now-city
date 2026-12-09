@@ -39,9 +39,10 @@ function snowify(m){
 const M = (color, o={}) => mats[color+JSON.stringify(o)] ||= snowify(new THREE.MeshStandardMaterial({color,roughness:.7,flatShading:true,...o}));
 const winMat = new THREE.MeshStandardMaterial({color:0x39506a,roughness:.25,metalness:.35,emissive:0xffc873,emissiveIntensity:0});
 const lampMat = new THREE.MeshStandardMaterial({color:0xffe6b0,emissive:0xffd27a,emissiveIntensity:0});
+let OX=0, OZ=0;      // 整組搬位置用：E.at(dx,dz,fn) 期間畫的東西都平移 (dx,dz)
 function put(geo, mat, x,y,z, ry=0, rx=0, rz=0){
   geo = geo.index ? geo.toNonIndexed() : geo;
-  geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)), new THREE.Vector3(1,1,1)));
+  geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x+OX,y,z+OZ), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)), new THREE.Vector3(1,1,1)));
   (bins[mat.uuid] ||= {mat,list:[]}).list.push(geo);
 }
 const box = (x,y,z,w,h,d,mat,ry=0) => put(new THREE.BoxGeometry(w,h,d),mat,x,y+h/2,z,ry);
@@ -57,7 +58,7 @@ const white=M(0xf1eee6), stone=M(0xd9cfbb), red=M(0xb4402f), orange=M(0xe58f2c),
 const X = i => i-5.5, used = new Set();
 const claim = (i0,j0,w=1,d=1) => { for(let i=i0;i<i0+w;i++) for(let j=j0;j<j0+d;j++) used.add(i+','+j); };
 const labels = [];
-const label = (text,x,y,z) => { const el=document.createElement('div'); el.className='tag'; el.textContent=text; document.body.append(el); labels.push({el,p:new THREE.Vector3(x,y,z)}); };
+const label = (text,x,y,z) => { const el=document.createElement('div'); el.className='tag'; el.textContent=text; document.body.append(el); labels.push({el,p:new THREE.Vector3(x+OX,y,z+OZ)}); };
 let seed=5; const rnd = () => (seed=(seed*16807)%2147483647)/2147483647;
 
 const wet=new Set();
@@ -134,7 +135,7 @@ function plane(points,period=34){
   for(const s of [-.25,.25]) part(p,.08,.08,.18,steel,s,-.07,.08);
   const blink=new THREE.Mesh(new THREE.SphereGeometry(.035,6,4),new THREE.MeshBasicMaterial({color:0xff4030})); blink.position.set(0,-.12,0); p.add(blink);
   scene.add(p);
-  const route=new THREE.CatmullRomCurve3(points.map(q=>V(...q)),true,'catmullrom',.5);
+  const route=new THREE.CatmullRomCurve3(points.map(q=>V(q[0]+OX,q[1],q[2]+OZ)),true,'catmullrom',.5);
   movers.push(t=>{ const u=(t/period)%1; route.getPointAt(u,p.position); p.lookAt(route.getPointAt((u+.004)%1)); blink.visible=(t%1)<.15; });
 }
 function airport(){   // 右後方 5×3 格
@@ -158,14 +159,20 @@ function fill(tall=()=>false, palette=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9c
     }
   }
 }
+/* 精緻版的「真實底圖」：資料由 Worker 的 /ring 提供（粗：1 公里一格；細：250 公尺一格，含核心）。有細資料時核心也用真實資料，手繪地標搬到真實座標 */
+const PARAMS=new URLSearchParams(location.search);
+let ringJ=null;
+if(city.ring && (RING || PARAMS.get('real'))){
+  try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}&v=2`,{signal:AbortSignal.timeout(10000)}), j=await r.json();
+    if(j.ready) ringJ=j; else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); } }
+const keep=[];
 const ENV={THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windows,building,mountain,sea,part,movers,flood,road,crossRoad,cars,boats,rail,ferris,V,plane,airport,flyover,fill,
-  winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,pave,water,steel,gold};
+  winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,pave,water,steel,gold,
+  real: ringJ&&ringJ.fine&&PARAMS.get('real')!=='0' ? ringJ : null, keep,
+  at:(dx,dz,fn)=>{ OX=dx; OZ=dz; try{ fn(); } finally{ OX=0; OZ=0; } }, keepout:(x,z,r)=>keep.push([x,z,r])};
 city.build(ENV);
-if(RING){      // 精緻版的真實外圍：資料由 Worker 的 /ring 提供（海拔＋OSM，約 1 公里一格）
-  try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}`,{signal:AbortSignal.timeout(8000)}), j=await r.json();
-    if(j.ready) (await import('./cities/ring.js')).default(ENV,RING,{...j.data,at:j.at,labels:city.ring.labels,basin:city.ring.basin});
-    else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); } }
-for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
+if(ringJ){ try{ (await import('./cities/ring.js')).default(ENV,RING,{...ringJ.data,fine:ENV.real?ringJ.fine:null,at:ringJ.at,labels:city.ring.labels,basin:city.ring.basin}); }catch(e){ console.warn('ring:',e); } }
+if(!ENV.real) for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
 for(const {mat,list} of Object.values(bins)){
   list.forEach(g=>{ for(const n of Object.keys(g.attributes)) if(n!=='position'&&n!=='normal') g.deleteAttribute(n); });
   const mesh = new THREE.Mesh(mergeGeometries(list),mat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
