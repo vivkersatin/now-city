@@ -101,7 +101,7 @@ export default function buildRing(E, R, D){
     for(let k=0;k<FN*FN;k++){ const i=k%FN, j=(k/FN)|0; let sum=0,w=0;
       for(let dj=-1;dj<=1;dj++) for(let di=-1;di<=1;di++){ const a=i+di,b=j+dj; if(a<0||b<0||a>=FN||b>=FN) continue; const q=di||dj?1:2; sum+=(+F.d[b*FN+a]||0)*q; w+=q; }
       dm[k]=sum/w; }
-    const isWatF=k=>FH[k]<=.5||code(FO.w,k)>=1;
+    const isWatF=k=>FH[k]<=.5||code(FO.w,k)===2;      // 海與湖整格填水；河流改畫成細線（OSM 的 river 在臺灣含很多小溪與圳，整格填水會變成水網迷宮）
     const yF=(a,b)=>{ const k=fat(a,b); if(k<0||isWatF(k)) return null; const x=(a+.5)*s, z=(b+.5)*s; return ground(FH[k])*flat(x,z); };
     const fb=(x,y,z,w,h,c)=>{ box(x,y,z,w,h,w,M(c)); if(h>.2){ box(x,y+.05,z,w+.008,h-.08,w*.7,winMat); box(x,y+.05,z,w*.7,h-.08,w+.008,winMat); } if(h>.3) box(x,y+h,z,w*.55,.04,w*.55,white); };
     const cellsF=[];
@@ -132,6 +132,7 @@ export default function buildRing(E, R, D){
     }
     const inZone=(a,b)=>a>=a0&&a<=a1&&b>=a0&&b<=a1;
     const GF={s, cells:()=>cellsF.filter(([a,b])=>inZone(a,b)&&!(Math.abs((a+.5)*s)>=10&&Math.abs((b+.5)*s)>=10)), idx:fat, y:yF};
+    strip(GF,riverM,.15,.004,k=>code(FO.w,k)===1&&rel(FH[k])<B2*1.8,10);
     strip(GF,roadM,(a,b)=>Math.max(code(FO.r,a),code(FO.r,b))===2?.1:.065,.012,(k,a,b)=>{ const x=(a+.5)*s,z=(b+.5)*s; return code(FO.r,k)>0&&!inKeep(x,z)&&code(FO.f,k)!==2&&rel(FH[k])<B2*2; },6);
   }
 
