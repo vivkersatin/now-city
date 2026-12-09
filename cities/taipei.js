@@ -1,4 +1,6 @@
-export default { name:'臺北市', lat:25.04, lon:121.56, build(E){
+export default { name:'臺北市', lat:25.04, lon:121.56,
+  ring:{id:'taipei', labels:[['陽明山',25.16,121.55,2.4],['淡水河',25.08,121.46,.8],['板橋',25.014,121.463,.9],['新店',24.967,121.541,.9],['汐止',25.067,121.66,.9],['南港',25.05,121.61,.9]]},
+  build(E){
 const {THREE,scene,M,put,box,cyl,ball,roof,X,claim,label,rnd,tree,windows,building,mountain,sea,movers,flood,road,crossRoad,cars,boats,rail,ferris,airport,fill,
   winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,water,steel,gold} = E;
 const teal=M(0x4f9391,{roughness:.25,metalness:.5}), teal2=M(0x33696d,{metalness:.4});

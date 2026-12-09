@@ -9,6 +9,8 @@ const mod = (await import(`./cities/${key}.js`)).default;
 const city = key==='auto' ? mod(JSON.parse(decodeURIComponent(location.hash.slice(1)))) : mod;
 document.title = '微縮'+city.name; document.querySelector('h1').textContent = city.name;
 const $ = id => document.getElementById(id);
+const RING = city.ring ? Math.max(0,Math.min(15,Math.floor(+new URLSearchParams(location.search).get('ring')||0))) : 0;   // 外圍環格數（?ring=3~15，只有定義了 ring 的城市有效）
+const SC = (12+2*RING)/12;      // 場景相對 12×12 的倍率
 const embed = new URLSearchParams(location.search).has('embed');
 const still = new URLSearchParams(location.search).has('still');
 document.documentElement.classList.toggle('embed', embed);
@@ -59,8 +61,8 @@ const label = (text,x,y,z) => { const el=document.createElement('div'); el.class
 let seed=5; const rnd = () => (seed=(seed*16807)%2147483647)/2147483647;
 
 const wet=new Set();
-box(0,-.9,0,12.1,.6,12.1,M(0x8c7a68));
-box(0,-.3,0,12.1,.2,12.1,M(0xa99c8d));
+box(0,-.9,0,12.1+2*RING,.6,12.1+2*RING,M(0x8c7a68));
+box(0,-.3,0,12.1+2*RING,.2,12.1+2*RING,M(0xa99c8d));
 
 
 function tree(x,z,s=1,y=0){ cyl(x,y,z,.025*s,.035*s,.14*s,brown,6); ball(x,y+.23*s,z,.13*s,rnd()<.5?green:green2); }
@@ -156,8 +158,13 @@ function fill(tall=()=>false, palette=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9c
     }
   }
 }
-city.build({THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windows,building,mountain,sea,part,movers,flood,road,crossRoad,cars,boats,rail,ferris,V,plane,airport,flyover,fill,
-  winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,pave,water,steel,gold});
+const ENV={THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windows,building,mountain,sea,part,movers,flood,road,crossRoad,cars,boats,rail,ferris,V,plane,airport,flyover,fill,
+  winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,pave,water,steel,gold};
+city.build(ENV);
+if(RING){      // 精緻版的真實外圍：資料由 Worker 的 /ring 提供（海拔＋OSM，約 1 公里一格）
+  try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}`,{signal:AbortSignal.timeout(8000)}), j=await r.json();
+    if(j.ready) (await import('./cities/ring.js')).default(ENV,RING,{...j.data,at:j.at,labels:city.ring.labels});
+    else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); } }
 for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
 for(const {mat,list} of Object.values(bins)){
   list.forEach(g=>{ for(const n of Object.keys(g.attributes)) if(n!=='position'&&n!=='normal') g.deleteAttribute(n); });
@@ -169,11 +176,11 @@ const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,o
 const clouds=[];
 for(let k=0;k<12;k++){ const g=new THREE.Group();
   for(const [x,y,r] of [[0,0,.42],[-.42,-.06,.3],[.45,-.05,.32],[.14,.18,.3]]){ const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),cloudMat); m.position.set(x,y,0); m.scale.z=.8; g.add(m); }
-  g.userData={x:rnd()*18-9,z:rnd()*11-6.5,y:4.6+rnd()*1.6,v:.12+rnd()*.2}; g.scale.setScalar(.7+rnd()*.5); g.rotation.y=Math.PI/4; scene.add(g); clouds.push(g); }
-const N=900, rp=new Float32Array(N*6), drop=Array.from({length:N},()=>[rnd()*12-6,rnd()*6,rnd()*12-6]);
+  g.userData={x:(rnd()*18-9)*SC,z:(rnd()*11-6.5)*SC,y:4.6+rnd()*1.6,v:.12+rnd()*.2}; g.scale.setScalar(.7+rnd()*.5); g.rotation.y=Math.PI/4; scene.add(g); clouds.push(g); }
+const N=Math.round(900*Math.min(SC,2.5)), rp=new Float32Array(N*6), drop=Array.from({length:N},()=>[(rnd()*12-6)*SC,rnd()*6,(rnd()*12-6)*SC]);
 const rainGeo=new THREE.BufferGeometry(); rainGeo.setAttribute('position',new THREE.BufferAttribute(rp,3));
 const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xcfe4ff,transparent:true,opacity:.65})); rain.frustumCulled=false; scene.add(rain);
-const SN=600, sp=new Float32Array(SN*3), flake=Array.from({length:SN},()=>[rnd()*14-7,rnd()*6,rnd()*14-7,rnd()*6.28]);
+const SN=Math.round(600*Math.min(SC,2.5)), sp=new Float32Array(SN*3), flake=Array.from({length:SN},()=>[(rnd()*14-7)*SC,rnd()*6,(rnd()*14-7)*SC,rnd()*6.28]);
 const snowGeo=new THREE.BufferGeometry(); snowGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
 const snowPts=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:3.2,sizeAttenuation:false,transparent:true,opacity:.92,depthWrite:false})); snowPts.frustumCulled=false; snowPts.visible=false; scene.add(snowPts);
 scene.fog=new THREE.FogExp2(0xcfd6dc,0);
@@ -181,7 +188,7 @@ const flashLight=new THREE.PointLight(0xcfe0ff,0,70,1.2); flashLight.position.se
 const boltGeo=new THREE.BufferGeometry(), bolt=new THREE.Line(boltGeo,new THREE.LineBasicMaterial({color:0xf4f8ff,transparent:true,opacity:.95,fog:false})); bolt.frustumCulled=false; bolt.visible=false; scene.add(bolt);
 let flashAmt=0, flashNext=3, boltT=0, snowTarget=0, snowFirst=true, wind=.7, storm=false;
 function strike(){
-  const x=rnd()*9-4.5, z=rnd()*9-4.5, pts=[]; let cx=x, cz=z;
+  const x=(rnd()*9-4.5)*SC, z=(rnd()*9-4.5)*SC, pts=[]; let cx=x, cz=z;
   for(let i=0;i<=8;i++){ const y=6.2-i*.75; pts.push(cx,Math.max(0,y),cz); cx+=(rnd()-.5)*.7; cz+=(rnd()-.5)*.7; }
   boltGeo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3)); boltGeo.attributes.position.needsUpdate=true;
   bolt.visible=true; boltT=.16; flashAmt=1; flashLight.position.set(x,6,z);
@@ -189,25 +196,25 @@ function strike(){
 
 const hemi=new THREE.HemisphereLight(0xdfeaff,0x8d8274,1); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,2); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
-Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:50}); sun.shadow.bias=-.0004; sun.shadow.normalBias=.02; scene.add(sun);
+Object.assign(sun.shadow.camera,{left:-10*SC,right:10*SC,top:10*SC,bottom:-10*SC,near:1,far:50*SC}); sun.shadow.bias=-.0004; sun.shadow.normalBias=.02; scene.add(sun);
 const sunBall=new THREE.Mesh(new THREE.SphereGeometry(.4,20,14),new THREE.MeshBasicMaterial({color:0xffd34d})); scene.add(sunBall);
 const glow=new THREE.Mesh(new THREE.SphereGeometry(.6,20,14),new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:.28,depthWrite:false})); sunBall.add(glow);
 const moon=new THREE.Mesh(new THREE.SphereGeometry(.32,20,14),new THREE.MeshBasicMaterial({color:0xf2f4ff})); scene.add(moon);
-const starPos=[]; for(let k=0;k<160;k++){ const a=rnd()*6.283, r=14+rnd()*4; starPos.push(Math.cos(a)*r,2+rnd()*10,Math.sin(a)*r); }
+const starPos=[]; for(let k=0;k<160;k++){ const a=rnd()*6.283, r=(14+rnd()*4)*SC; starPos.push(Math.cos(a)*r,2+rnd()*10,Math.sin(a)*r); }
 const stars=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(starPos,3)),new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,transparent:true})); scene.add(stars);
 
 /* ---------- 鏡頭 ---------- */
-const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,120);
+const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,120*SC);
 const target=new THREE.Vector3(0,1.5,0), e=Math.PI/4;
-camera.position.set(Math.cos(e)*Math.SQRT1_2,Math.sin(e),Math.cos(e)*Math.SQRT1_2).multiplyScalar(40).add(target);
+camera.position.set(Math.cos(e)*Math.SQRT1_2,Math.sin(e),Math.cos(e)*Math.SQRT1_2).multiplyScalar(40*SC).add(target);
 const controls=new OrbitControls(camera,renderer.domElement);
-controls.target.copy(target); controls.enablePan=false; controls.enableDamping=true; controls.minZoom=.8; controls.maxZoom=3.5;
+controls.target.copy(target); controls.enablePan=false; controls.enableDamping=true; controls.minZoom=.8; controls.maxZoom=3.5*SC;
 controls.minPolarAngle=.5; controls.maxPolarAngle=1.25;
 let W=0,H=0;
 function resize(){
   W=innerWidth; H=document.documentElement.clientHeight;
   if(navigator.standalone && !embed && H>W) H=Math.max(screen.width,screen.height);
-  const half=Math.max(8.65, (embed?7.8:10.4)*W/H), v=half*H/W;
+  const half=Math.max(8.65, (embed?7.8:10.4)*W/H)*SC, v=half*H/W;
   Object.assign(camera,{left:-half,right:half,top:v,bottom:-v}); camera.updateProjectionMatrix(); renderer.setSize(W,H);
 }
 addEventListener('resize',resize); resize();
@@ -308,7 +315,7 @@ function sky(){
   const a=Math.PI*THREE.MathUtils.clamp(day,0,1);
   const dir=new THREE.Vector3(Math.cos(a)*.9, Math.max(Math.sin(a),.45), -Math.cos(a)*.35+.35).normalize();
   const nightDir=new THREE.Vector3(-.4,.8,.45).normalize();
-  sun.position.copy(up?dir:nightDir).multiplyScalar(20);
+  sun.position.copy(up?dir:nightDir).multiplyScalar(20*SC);
   sun.color.set(0xffffff).lerp(C(0xff9a4d),warm); if(!up) sun.color.set(0x8fa8e0);
   sun.intensity = up ? (2.4-(2.4-(rainy?.8:k==='fog'?1:1.3))*gr)*Math.max(light,.6) : .75;
   hemi.intensity = .6 + light*(.8+.3*gr) + warm*light*.5;
@@ -360,11 +367,11 @@ function animate(now){
   if(playing){ minutes=(minutes+dt*90)%1440; $('time').value=minutes; }
   controls.update(); camera.updateMatrixWorld(); sky();
   movers.forEach(f=>f(T));
-  for(const c of clouds){ const u=c.userData; c.position.set(((u.x+T*u.v*(.6+wind*.6)+9)%18)-9,u.y,u.z); }
+  for(const c of clouds){ const u=c.userData; c.position.set(((u.x+T*u.v*(.6+wind*.6)+9*SC)%(18*SC))-9*SC,u.y,u.z); }
   if(rain.visible){ const nR=rainGeo.drawRange.count/2, sl=.03+wind*.07, fall=7+wind*2;
-    for(let k=0;k<nR;k++){ const d=drop[k]; d[1]-=dt*fall; d[0]+=dt*wind*1.1; if(d[0]>6) d[0]-=12; if(d[1]<0) d[1]+=6; rp.set([d[0],d[1]+.22,d[2],d[0]+sl,d[1],d[2]],k*6); } rainGeo.attributes.position.needsUpdate=true; }
+    for(let k=0;k<nR;k++){ const d=drop[k]; d[1]-=dt*fall; d[0]+=dt*wind*1.1; if(d[0]>6*SC) d[0]-=12*SC; if(d[1]<0) d[1]+=6; rp.set([d[0],d[1]+.22,d[2],d[0]+sl,d[1],d[2]],k*6); } rainGeo.attributes.position.needsUpdate=true; }
   if(snowPts.visible){ const nS=snowGeo.drawRange.count;
-    for(let k=0;k<nS;k++){ const f=flake[k]; f[1]-=dt*(.55+(k%5)*.12); f[0]+=Math.sin(T*1.3+f[3])*dt*.35+dt*wind*.25; if(f[0]>7) f[0]-=14; if(f[1]<0) f[1]+=6; sp[k*3]=f[0]; sp[k*3+1]=f[1]; sp[k*3+2]=f[2]; } snowGeo.attributes.position.needsUpdate=true; }
+    for(let k=0;k<nS;k++){ const f=flake[k]; f[1]-=dt*(.55+(k%5)*.12); f[0]+=Math.sin(T*1.3+f[3])*dt*.35+dt*wind*.25; if(f[0]>7*SC) f[0]-=14*SC; if(f[1]<0) f[1]+=6; sp[k*3]=f[0]; sp[k*3+1]=f[1]; sp[k*3+2]=f[2]; } snowGeo.attributes.position.needsUpdate=true; }
   if(Math.abs(snowU.value-snowTarget)>.002) snowU.value+=Math.sign(snowTarget-snowU.value)*Math.min(Math.abs(snowTarget-snowU.value),dt*.3);
   if(storm){ flashNext-=dt; if(flashNext<=0){ strike(); flashNext=2.5+rnd()*5; if(rnd()<.4) flashNext=.25; } }
   if(boltT>0){ boltT-=dt; if(boltT<=0) bolt.visible=false; }
