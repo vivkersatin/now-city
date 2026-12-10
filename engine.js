@@ -123,7 +123,7 @@ function rail(row,color,elevated=true){
 }
 function ferris(x,z,y=1.65,r=.9){
   for(const s of [-.45,.45]) put(new THREE.CylinderGeometry(.04,.04,y+.1,8),white,x+s*r*.55,y/2,z-.05,0,0,s*.52);
-  const g=new THREE.Group(), spin=new THREE.Group(), cabins=[]; g.position.set(x,y,z+.05); g.rotation.y=Math.PI/4; g.add(spin);
+  const g=new THREE.Group(), spin=new THREE.Group(), cabins=[]; g.position.set(x+OX,y,z+.05+OZ); g.rotation.y=Math.PI/4; g.add(spin);
   spin.add(new THREE.Mesh(new THREE.TorusGeometry(r,.028,6,48),white));
   for(let k=0;k<12;k++){ const a=k*Math.PI/6;
     const spoke=new THREE.Mesh(new THREE.BoxGeometry(r,.014,.014),steel); spoke.position.set(Math.cos(a)*r/2,Math.sin(a)*r/2,0); spoke.rotation.z=a; spin.add(spoke);
@@ -173,9 +173,10 @@ const keep=[];
 const ENV={THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windows,building,mountain,sea,part,movers,flood,road,crossRoad,cars,boats,rail,ferris,V,plane,airport,flyover,fill,
   winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,pave,water,steel,gold,
   real: ringJ&&ringJ.fine&&PARAMS.get('real')!=='0' ? ringJ : null, keep,
+  lim:6+RING, off:()=>[OX,OZ],
   at:(dx,dz,fn)=>{ OX=dx; OZ=dz; try{ fn(); } finally{ OX=0; OZ=0; } }, keepout:(x,z,r)=>keep.push([x,z,r])};
 city.build(ENV);
-if(ringJ){ try{ (await import('./cities/ring.js')).default(ENV,RING,{...ringJ.data,fine:ENV.real?ringJ.fine:null,at:ringJ.at,labels:city.ring.labels,basin:city.ring.basin}); }catch(e){ console.warn('ring:',e); } }
+if(ringJ){ try{ (await import('./cities/ring.js')).default(ENV,RING,{...ringJ.data,fine:ENV.real?ringJ.fine:null,at:ringJ.at,labels:city.ring.labels,basin:city.ring.basin,tall:city.ring.tall}); }catch(e){ console.warn('ring:',e); } }
 if(!ENV.real) for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
 for(const {mat,list} of Object.values(bins)){
   list.forEach(g=>{ for(const n of Object.keys(g.attributes)) if(n!=='position'&&n!=='normal') g.deleteAttribute(n); });
