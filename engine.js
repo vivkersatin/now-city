@@ -9,7 +9,11 @@ const mod = (await import(`./cities/${key}.js`)).default;
 const city = key==='auto' ? mod(JSON.parse(decodeURIComponent(location.hash.slice(1)))) : mod;
 document.title = '微縮'+city.name; document.querySelector('h1').textContent = city.name;
 const $ = id => document.getElementById(id);
-const RING = city.ring ? Math.max(0,Math.min(15,Math.floor(+new URLSearchParams(location.search).get('ring')||0))) : 0;   // 外圍環格數（?ring=3~15，只有定義了 ring 的城市有效）
+const RING = (()=>{ if(!city.ring) return 0;
+  const rp=new URLSearchParams(location.search).get('ring');
+  let n = rp!==null ? (+rp||0) : (city.ring.def||0);      // 沒帶 ?ring= 就用城市預設（taipei.js 的 ring.def）；?ring=0 可關掉
+  if(rp===null && n){ try{ const q=JSON.parse(localStorage.getItem('now-city-q')||'null'); if(q&&q.l>=1&&Date.now()-q.t<864e5) n=0; }catch(e){} }   // 這台裝置最近自動降過畫質：退回輕量的舊版
+  return Math.max(0,Math.min(15,Math.floor(n))); })();   // 外圍環格數（?ring=3~15，只有定義了 ring 的城市有效）
 const SC = (12+2*RING)/12;      // 場景相對 12×12 的倍率
 const embed = new URLSearchParams(location.search).has('embed');
 const still = new URLSearchParams(location.search).has('still');
