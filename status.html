@@ -48,7 +48,7 @@ function render(d){
   const n={};cs.forEach(c=>n[c.state]=(n[c.state]||0)+1);
   $('out').innerHTML=`<div class="box"><div class="row"><b>背景建置</b><span class="mut">${esc(d.today)}（UTC）</span></div>
     <div>${st}</div><div class="mut">今日已用 ${d.used}/${d.cap} 步・佇列 ${d.queue.length} 座・已更新 ${n.done||0}・建置中 ${n.building||0}・排隊 ${n.queued||0}</div>
-    ${d.notEnqueued?`<div class="mut">另有 ${d.notEnqueued} 座 AI 城市尚未排入（有人開啟那座城市時才會自動排入）</div>`:''}</div>`+cs.map(card).join('')+'<div class="mut" style="text-align:center;margin:12px">每 60 秒自動更新</div>';
+    ${d.notEnqueued?`<div class="mut">另有 ${d.notEnqueued} 座 AI 城市等待排入（佇列空了就會自動補進來，每 30 分鐘約 6 座）</div>`:''}${d.terrainSkipped?`<div class="mut">${d.terrainSkipped} 座已是地形版，不需要真實底圖</div>`:''}</div>`+cs.map(card).join('')+'<div class="mut" style="text-align:center;margin:12px">每 60 秒自動更新</div>';
 }
 $('go').onclick=()=>{try{sessionStorage.setItem('rk',$('k').value.trim())}catch(e){}load()};
 $('k').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
