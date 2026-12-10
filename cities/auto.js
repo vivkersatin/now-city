@@ -100,9 +100,39 @@ export function makeParts(E){
     return PARTS;
 }
 
+/* 真實底圖模式：街區、道路、河海由真實資料畫，只把地標放上去。
+   沒有座標的地標會避開水面、彼此拉開，圍在市中心附近（位置是示意，不是真實位置）。 */
+function realLayout(E, spec, PARTS){
+  const {label}=E, col=PARTS.col, F=E.real.fine, N=F.n, half=N/2, S=.25, k0=111;
+  const land=(x,z)=>{ const i=half-1-Math.floor(x/S), j=half-1-Math.floor(z/S); return i>=0&&j>=0&&i<N&&j<N&&F.h[j*N+i]>.5; };
+  const rOf=it=>{ const [w,d]=PARTS[it.type].size||[2,2]; return Math.max(w,d)/2*.95+.15; };
+  const items=(spec.items||[]).filter(i=>PARTS[i.type]&&!PARTS[i.type].span).slice(0,10).sort((a,b)=>rOf(b)-rOf(a));
+  const placed=[], cl=Math.cos((spec.lat||0)*Math.PI/180);
+  const ok=(x,z,r)=>{ if(Math.abs(x)>5.3||Math.abs(z)>5.3) return false;
+    for(const [dx,dz] of [[0,0],[r*.7,0],[-r*.7,0],[0,r*.7],[0,-r*.7]]) if(!land(x+dx,z+dz)) return false;
+    return placed.every(p=>Math.hypot(x-p.x,z-p.z)>=(r+p.r)*.92); };
+  for(const it of items){
+    const r=rOf(it), hasXY=Number.isFinite(+it.lat)&&Number.isFinite(+it.lon)&&it.lat!==undefined;
+    const want=hasXY ? [(it.lon-spec.lon)*k0*cl, -(it.lat-spec.lat)*k0] : null;
+    let best=null;
+    for(let x=-5;x<=5;x+=.5) for(let z=-5;z<=5;z+=.5){ if(!ok(x,z,r)) continue;
+      const near=placed.length?Math.min(...placed.map(p=>Math.hypot(x-p.x,z-p.z))):6;
+      const score = want ? -Math.hypot(x-want[0],z-want[1]) : Math.min(near,4.5) - Math.hypot(x,z)*.35;
+      if(!best||score>best.score) best={x,z,score}; }
+    if(!best) continue;
+    placed.push({x:best.x,z:best.z,r});
+    PARTS[it.type].draw(best.x,best.z,col(it.color)); E.keepout(best.x,best.z,r);
+    if(it.label) label(String(it.label).slice(0,24),best.x,PARTS[it.type].y||1.5,best.z);
+  }
+}
+
 export default function auto(spec){
-  return { name:spec.name, lat:spec.lat, lon:spec.lon, tz:spec.tz, build(E){
-    if(validTerrain(spec)) return buildTerrain(E, spec, makeParts);   // 有實測高度就走 24×24 地形版；沒有則用平面版
+  const terr = validTerrain(spec);
+  return { name:spec.name, lat:spec.lat, lon:spec.lon, tz:spec.tz,
+    ...(!terr && spec.ring ? {ring:{id:spec.ring, def:6, needFine:true}} : {}),     // 平面版的城市：背景建好真實資料後自動換成真實底圖
+    build(E){
+    if(terr) return buildTerrain(E, spec, makeParts);   // 有實測高度就走 24×24 地形版；沒有則用平面版
+    if(E.real){ realLayout(E, spec, makeParts(E)); return; }
     const {X,claim,used,label,rnd,building,sea,road,crossRoad,cars,boats,flyover,fill,green,stone}=E;
     const {plot}=kit(E), PARTS=makeParts(E), col=PARTS.col;
 

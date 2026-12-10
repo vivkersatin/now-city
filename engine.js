@@ -9,11 +9,18 @@ const mod = (await import(`./cities/${key}.js`)).default;
 const city = key==='auto' ? mod(JSON.parse(decodeURIComponent(location.hash.slice(1)))) : mod;
 document.title = '微縮'+city.name; document.querySelector('h1').textContent = city.name;
 const $ = id => document.getElementById(id);
-const RING = (()=>{ if(!city.ring) return 0;
+let RING = (()=>{ if(!city.ring) return 0;
   const rp=new URLSearchParams(location.search).get('ring');
   let n = rp!==null ? (+rp||0) : (city.ring.def||0);      // 沒帶 ?ring= 就用城市預設（taipei.js 的 ring.def）；?ring=0 可關掉
   if(rp===null && n){ try{ const q=JSON.parse(localStorage.getItem('now-city-q')||'null'); if(q&&q.l>=1&&Date.now()-q.t<864e5) n=0; }catch(e){} }   // 這台裝置最近自動降過畫質：退回輕量的舊版
   return Math.max(0,Math.min(15,Math.floor(n))); })();   // 外圍環格數（?ring=3~15，只有定義了 ring 的城市有效）
+/* 真實底圖資料（粗：1 公里一格；細：250 公尺一格，含核心）由 Worker 的 /ring 提供。要先取得才知道這座城市能不能用，所以放在最前面 */
+const PARAMS=new URLSearchParams(location.search);
+let ringJ=null;
+if(city.ring && (RING || PARAMS.get('real'))){
+  try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}&v=2`,{signal:AbortSignal.timeout(10000)}), j=await r.json();
+    if(j.ready && (j.fine || !city.ring.needFine)) ringJ=j; else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); }
+  if(!ringJ) RING=0; }      // 沒有資料就維持原本大小的舊版（自動組裝的城市：背景建好前先看舊版）
 const SC = (12+2*RING)/12;      // 場景相對 12×12 的倍率
 const embed = new URLSearchParams(location.search).has('embed');
 const still = new URLSearchParams(location.search).has('still');
@@ -164,11 +171,6 @@ function fill(tall=()=>false, palette=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9c
   }
 }
 /* 精緻版的「真實底圖」：資料由 Worker 的 /ring 提供（粗：1 公里一格；細：250 公尺一格，含核心）。有細資料時核心也用真實資料，手繪地標搬到真實座標 */
-const PARAMS=new URLSearchParams(location.search);
-let ringJ=null;
-if(city.ring && (RING || PARAMS.get('real'))){
-  try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}&v=2`,{signal:AbortSignal.timeout(10000)}), j=await r.json();
-    if(j.ready) ringJ=j; else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); } }
 const keep=[];
 const ENV={THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windows,building,mountain,sea,part,movers,flood,road,crossRoad,cars,boats,rail,ferris,V,plane,airport,flyover,fill,
   winMat,lampMat,white,stone,red,orange,blue,green,green2,brown,road_,pave,water,steel,gold,
@@ -176,7 +178,7 @@ const ENV={THREE,scene,M,put,box,cyl,ball,roof,X,claim,used,label,rnd,tree,windo
   lim:6+RING, off:()=>[OX,OZ],
   at:(dx,dz,fn)=>{ OX=dx; OZ=dz; try{ fn(); } finally{ OX=0; OZ=0; } }, keepout:(x,z,r)=>keep.push([x,z,r])};
 city.build(ENV);
-if(ringJ){ try{ (await import('./cities/ring.js')).default(ENV,RING,{...ringJ.data,fine:ENV.real?ringJ.fine:null,at:ringJ.at,labels:city.ring.labels,basin:city.ring.basin,tall:city.ring.tall}); }catch(e){ console.warn('ring:',e); } }
+if(ringJ){ try{ (await import('./cities/ring.js')).default(ENV,RING,{...ringJ.data,fine:ENV.real?ringJ.fine:null,at:ringJ.at,labels:city.ring.labels,basin:city.ring.basin,tall:city.ring.tall,hs:city.ring.hs}); }catch(e){ console.warn('ring:',e); } }
 if(!ENV.real) for(let i=0;i<12;i++) for(let j=0;j<12;j++) if(!wet.has(i+','+j)) box(X(i),-.1,X(j),.995,.1,.995,pave);
 for(const {mat,list} of Object.values(bins)){
   list.forEach(g=>{ for(const n of Object.keys(g.attributes)) if(n!=='position'&&n!=='normal') g.deleteAttribute(n); });

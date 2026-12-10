@@ -1,5 +1,5 @@
 export default { name:'臺南市', lat:22.99, lon:120.20,
-  ring:{id:'tainan', def:6, basin:{h:25,r:7}, labels:[['永康',23.0262,120.2573,.9],['歸仁',22.9667,120.2947,.9],['安南',23.0450,120.1850,.9],['仁德',22.9720,120.2530,.9]]},
+  ring:{id:'tainan', def:6, hs:.6, basin:{h:25,r:7}, labels:[['永康',23.0262,120.2573,.9],['歸仁',22.9667,120.2947,.9],['安南',23.0450,120.1850,.9],['仁德',22.9720,120.2530,.9]]},
   build(E){
 const {THREE,scene,M,put,box,cyl,ball,roof,X,claim,label,rnd,tree,windows,building,mountain,sea,part,movers,flood,road,crossRoad,cars,boats,rail,flyover,fill,
   winMat,lampMat,white,stone,red,orange,green,green2,brown,road_,steel,gold} = E;
@@ -19,7 +19,7 @@ function hall(x,y,z,w,d){
 }
 
 /* 赤崁樓 */
-P(X(6),X(6.5),-0.4,-1.4,1.3,()=>{ { claim(5,6,3,2); const x=X(6), z=X(6.5);
+P(X(6),X(6.5),-1.0,-1.9,1.3,()=>{ { claim(5,6,3,2); const x=X(6), z=X(6.5);
   box(x,0,z,2.9,.06,1.9,green2); box(x,.06,z,2.6,.34,1.35,brick);
   for(let k=0;k<5;k++) box(x,.06+k*.068,z+.92-k*.06,.45,.068,.12,stone);
   hall(x-.65,.4,z,1.0,.85); hall(x+.65,.4,z,1.0,.85);
@@ -48,14 +48,14 @@ P(X(9),X(2),2.7,6.2,1.7,()=>{ { claim(8,1,3,3); const x=X(9), z=X(2);
   label('奇美博物館',x,2.2,z-.45); } });
 
 /* 大東門城 */
-P(X(9.5),X(7.5),2.4,0.3,1.1,()=>{ { claim(9,7,2,2); const x=X(9.5), z=X(7.5);
+P(X(9.5),X(7.5),2.8,0.6,1.1,()=>{ { claim(9,7,2,2); const x=X(9.5), z=X(7.5);
   cyl(x,0,z,.9,.9,.03,road_,32); box(x,.03,z,1.2,.55,.6,brick); box(x,.03,z,.32,.34,.62,M(0x3a2c28));
   box(x,.58,z,1.28,.07,.66,stone); box(x,.65,z,.85,.3,.4,temple); for(let k=0;k<5;k++) cyl(x-.46+k*.23,.65,z+.24,.022,.022,.3,temple,6);
   roof(x,.95,z,1.2,.22,.75,tile); box(x,1.1,z,.6,.18,.28,temple); roof(x,1.28,z,.95,.28,.55,tile); box(x,1.54,z,.45,.05,.05,green);
   label('大東門城',x,1.95,z); } });
 
 /* 孔廟 */
-P(X(2.5),X(3.5),0.5,0.4,1.1,()=>{ { claim(2,3,2,2); const x=X(2.5), z=X(3.5);
+P(X(2.5),X(3.5),0.5,0.5,1.1,()=>{ { claim(2,3,2,2); const x=X(2.5), z=X(3.5);
   box(x,0,z,1.95,.04,1.95,stone);
   for(const s of [-1,1]) box(x+s*.9,.04,z,.07,.34,1.8,temple); box(x,.04,z-.9,1.87,.34,.07,temple);
   hall(x,.04,z-.2,1.15,.75);

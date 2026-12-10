@@ -25,7 +25,7 @@ export default function buildRing(E, R, D){
   const win=[]; for(let mz=-lim;mz<lim;mz++) for(let mx=-lim;mx<lim;mx++){ if(!REAL&&inCore(mx,mz)) continue; const k=at(mx,mz); if(k>=0&&H[k]>.5) win.push(H[k]); }
   win.sort((a,b)=>a-b); const base=win.length?win[Math.floor(win.length*.05)]:0, rel=h=>Math.max(0,h-base), hmax=win.length?rel(win[win.length-1]):0;
   const top=hmax>600?2.5:hmax>250?1.6:.6, sc=Math.max(hmax,300), ground=h=>h<=.5?null:Math.min(top,Math.pow(rel(h)/sc,.8)*top);
-  const grass=M(0x8cb86a), crop=[M(0xd9c46a),M(0xa9c862),M(0xc9a35a)], sand=M(0xe3cf9a), riverM=M(0x4a86b8), roadM=M(0x3a3f47);
+  const grass=M(0x8cb86a), crop=[M(0xd9c46a),M(0xa9c862),M(0xc9a35a)], sand=M(0xe3cf9a), riverM=M(0x4a86b8), roadM=M(0x596069), HS=D.hs||1;      // 道路用較淺的灰；HS 是建築高度倍率（城市可在 ring.hs 設定）
   const code=(s,k)=>s&&s[k]?+s[k]:0;
   const B=D.basin||null, B2=(B&&B.h)||45, darkG=M(0x4b7440), lightG=M(0x86a866), rockM=M(0x9c9a8a);
   const tones=[0xf1eee6,0xd8b9a0,0xc98f72,0xb9c9c4,0xd9cfbb,0xa9bccb,0xe4d3a1];
@@ -83,12 +83,12 @@ export default function buildRing(E, R, D){
       const dens=u===3?.92:.72;
       for(const [a,b] of [[-.23,-.23],[.23,-.23],[-.23,.23],[.23,.23]]){
         if(rnd()>dens){ if(rnd()<.5) tree(x+a,z+b,.6,y); continue; }
-        small(x+a,z+b,.34,(u===3?.18+rnd()*.5:.12+rnd()*.26)*(1-clamp(d/(R+8),0,.4)),tones[rnd()*tones.length|0],d);
+        small(x+a,z+b,.34,(u===3?.18+rnd()*.5:.12+rnd()*.26)*HS*(1-clamp(d/(R+8),0,.4)),tones[rnd()*tones.length|0],d);
       }
     }
     const cells=()=>{ const out=[]; for(let mz=lo;mz<=hi;mz++) for(let mx=lo;mx<=hi;mx++) if(inRing(mx,mz)) out.push([mx,mz]); return out; };
     const G={s:1, cells, idx:at, y:yOf};
-    strip(G,roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.17:.11,.012,k=>Fo[k]!==2&&!(B&&H[k]>=B.h*2)&&(code(O.r,k)===2||(code(O.r,k)===1&&U[k]<3)),4);
+    strip(G,roadM,(a,b)=>Math.max(code(O.r,a),code(O.r,b))===2?.14:.08,.012,k=>Fo[k]!==2&&!(B&&H[k]>=B.h*2)&&(code(O.r,k)===2||(code(O.r,k)===1&&U[k]>=1&&U[k]<3)),4);
     strip(G,riverM,.24,.004,k=>code(O.w,k)===1&&(!B||H[k]<B.h*1.8),5);
   }
 
@@ -134,13 +134,13 @@ export default function buildRing(E, R, D){
       if(u===0){ if(f===0&&rnd()<.35) tree(x+(rnd()-.5)*.18,z+(rnd()-.5)*.18,.5,y); continue; }
       if(u===1){ const w=.1, t=.05+rnd()*.05; box(x+jx,y,z+jz,w,t,w,M([0xf1eee6,0xd8b9a0,0xc98f72][rnd()*3|0])); box(x+jx,y+t,z+jz,w*.85,.03,w*.85,M(0xb4634a));
         if(rnd()<.45) tree(x+(rnd()-.5)*.2,z+(rnd()-.5)*.2,.45,y); continue; }
-      if(u===2){ fb(x+jx,y,z+jz,.19,(.1+rnd()*.24)*fade,tones[rnd()*tones.length|0]); if(rnd()<.2) tree(x+.08,z-.08,.45,y); continue; }
-      fb(x+jx,y,z+jz,.2,(.16+Math.pow(rnd(),1.6)*.55)*fade*sky,tones[rnd()*tones.length|0]);
+      if(u===2){ fb(x+jx,y,z+jz,.19,(.1+rnd()*.24)*HS*fade,tones[rnd()*tones.length|0]); if(rnd()<.2) tree(x+.08,z-.08,.45,y); continue; }
+      fb(x+jx,y,z+jz,.2,(.16+Math.pow(rnd(),1.6)*.55)*HS*fade*sky,tones[rnd()*tones.length|0]);
     }
     const inZone=(a,b)=>a>=a0&&a<=a1&&b>=a0&&b<=a1;
     const GF={s, cells:()=>cellsF.filter(([a,b])=>inZone(a,b)&&!(Math.abs((a+.5)*s)>=10&&Math.abs((b+.5)*s)>=10)), idx:fat, y:yF};
     strip(GF,riverM,.15,.004,k=>code(FO.w,k)===1&&rel(FH[k])<B2*1.8,10);
-    strip(GF,roadM,(a,b)=>Math.max(code(FO.r,a),code(FO.r,b))===2?.1:.065,.012,(k,a,b)=>{ const x=(a+.5)*s,z=(b+.5)*s; return code(FO.r,k)>0&&!inKeep(x,z)&&code(FO.f,k)!==2&&rel(FH[k])<B2*2; },6);
+    strip(GF,roadM,(a,b)=>Math.max(code(FO.r,a),code(FO.r,b))===2?.085:.045,.012,(k,a,b)=>{ const x=(a+.5)*s,z=(b+.5)*s; return (code(FO.r,k)===2||(code(FO.r,k)===1&&dm[k]>=1))&&!inKeep(x,z)&&code(FO.f,k)!==2&&rel(FH[k])<B2*2; },6);
   }
 
   for(const [text,lat,lon,y] of D.labels||[]){ const x=(lon-D.at.lon)*111*Math.cos(D.at.lat*Math.PI/180), z=-(lat-D.at.lat)*111;
