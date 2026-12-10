@@ -129,7 +129,7 @@ export default function buildRing(E, R, D){
       if(rr>=300||forest){ for(let q=0;q<2;q++) tree(x+(rnd()-.5)*.2,z+(rnd()-.5)*.2,.5+rnd()*.2,y); continue; }
       if(shore){ if(rnd()<.4) tree(x+(rnd()-.5)*.18,z+(rnd()-.5)*.18,.45,y); continue; }
       if(park){ if(rnd()<.7) tree(x+(rnd()-.5)*.2,z+(rnd()-.5)*.2,.55,y); continue; }
-      const dOut=Math.max(0,Math.abs(x)-6,Math.abs(z)-6), fade=1-clamp(dOut/8,0,.4), sky=1+.9*Math.exp(-Math.hypot(x-2.47,z-.67)/1.5);   // 信義區高樓多、離核心越遠樓越矮
+      const dOut=Math.max(0,Math.abs(x)-6,Math.abs(z)-6), fade=1-clamp(dOut/8,0,.4), sky=D.tall?1+.9*Math.exp(-Math.hypot(x-D.tall[0],z-D.tall[1])/1.5):1;   // 信義區高樓多、離核心越遠樓越矮
       const jx=(rnd()-.5)*.05, jz=(rnd()-.5)*.05;
       if(u===0){ if(f===0&&rnd()<.35) tree(x+(rnd()-.5)*.18,z+(rnd()-.5)*.18,.5,y); continue; }
       if(u===1){ const w=.1, t=.05+rnd()*.05; box(x+jx,y,z+jz,w,t,w,M([0xf1eee6,0xd8b9a0,0xc98f72][rnd()*3|0])); box(x+jx,y+t,z+jz,w*.85,.03,w*.85,M(0xb4634a));
