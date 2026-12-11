@@ -326,15 +326,21 @@ function snowLine(){
   else if(live && Number.isFinite(live.temp) && Number.isFinite(live.elev)) y=f(live.elev+(live.temp-1)/.0065-(live.s.snow>0?300:0), live.elev);
   snowYU.value=y; snowCapU.value=y<900?1:0;
 }
+/* 太陽高度近似：用緯度與季節估當天最高仰角，高緯度冬季整天都低，也會有金黃光 */
+function maxSunAlt(){
+  if(!Number.isFinite(city.lat)) return 60;
+  const d=new Date(), doy=(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(d.getFullYear(),0,0))/864e5;
+  return Math.max(2,90-Math.abs(city.lat+23.44*Math.cos(2*Math.PI*(doy+10)/365)));
+}
 function sky(){
   snowLine();
   const S=wstate(), k=S.k, gr=Math.min(1,S.cover*1.15), rainy=S.rain>0;
   const day=(minutes-rise)/(set-rise);                       // 0 日出、1 日落
   const up=day>=0&&day<=1;
   const light=THREE.MathUtils.smoothstep(Math.min(minutes-rise+25,set+25-minutes),0,45);
-  const warm=Math.max(0,1-Math.min(Math.abs(minutes-rise),Math.abs(minutes-set))/70);
+  const warm=Math.max(up?Math.max(0,1-maxSunAlt()*Math.sin(Math.PI*day)/10):0, Math.max(0,1-Math.min(Math.abs(minutes-rise),Math.abs(minutes-set))/70));
   const greyC=C(rainy?0x8d9dad:k==='snow'?0xc4ccd6:k==='fog'?0xcdd3d8:0xb3c1cd);
-  const bg=C(0x101c38).lerp(C(0x9fcbee).lerp(greyC,gr),light).lerp(C(0xffc796),warm*(.7-.45*gr));
+  const bg=C(0x101c38).lerp(C(0x9fcbee).lerp(greyC,gr),light).lerp(C(0xffc796),warm*(.78-.3*gr));
   scene.background=embed?null:bg;
   // 太陽沿弧線東升西落
   const a=Math.PI*THREE.MathUtils.clamp(day,0,1);
