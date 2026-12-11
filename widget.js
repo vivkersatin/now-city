@@ -65,7 +65,7 @@ function nearestTW(lat,lon,within){
 // ---------- 以下是 Scriptable 介面 ----------
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), 'now-city-cache.json');
-const readCache = ()=>{ try{ return JSON.parse(fm.readString(cachePath)); }catch(e){ return {}; } };
+const readCache = ()=>{ try{ return JSON.parse(fm.readString(cachePath)) || {}; }catch(e){ return {}; } };   // 第一次沒有檔案時 readString 會回傳 null
 const writeCache = o=>{ try{ fm.writeString(cachePath, JSON.stringify(o)); }catch(e){} };
 
 async function getPlace(cache){
@@ -97,7 +97,7 @@ async function getImage(key){
   catch(e){ try{ return fm.readImage(p); }catch(e2){ return null; } }
 }
 
-const cache = readCache();
+const cache = readCache() || {};
 const place = await getPlace(cache);
 const wx = await getWeather(place.lat, place.lon, cache);
 const img = await getImage(place.key);
