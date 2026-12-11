@@ -175,7 +175,7 @@ function paint(){
   // 日出：粉紫→桃粉→淡金；日落：靛紫→洋紅粉→橘紅（陰天也有色，只是柔一點）
   const warm = {
     dawn: grey?['#a9aecb','#e0b8bd','#f6d6b0']:['#8fa0d8','#f4aab8','#ffd9a0'],
-    dusk: grey?['#7f7aa6','#cf93a6','#f0a77c']:['#5f58a8','#e07a9a','#ff9a5c']
+    dusk: grey?['#968fb4','#d49aaa','#f0a77c']:['#8c84c6','#e690a8','#ff9a5c']
   };
   let top, mid, bot;
   if(g>.02){
@@ -191,6 +191,7 @@ function paint(){
   s.setProperty('--top',top); s.setProperty('--mid',mid); s.setProperty('--bottom',bot); s.setProperty('--filter',filter);
   s.setProperty('--glow', g>.02 ? `rgba(${rising?'255,206,140':'255,150,84'},${(.8*g*(grey?.8:1)).toFixed(2)})` : 'transparent');
   s.setProperty('--gx', rising?'30%':'70%');
+  try{ document.querySelector('meta[name=theme-color]').setAttribute('content',top); }catch(e){}   // 瀏覽器頂端狀態列跟著天色
   document.body.classList.toggle('night', ph==='night');
   fx.kind = kind; fx.night = ph==='night';
 }
