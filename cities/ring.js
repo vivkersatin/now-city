@@ -25,6 +25,7 @@ export default function buildRing(E, R, D){
   const win=[]; for(let mz=-lim;mz<lim;mz++) for(let mx=-lim;mx<lim;mx++){ if(!REAL&&inCore(mx,mz)) continue; const k=at(mx,mz); if(k>=0&&H[k]>.5) win.push(H[k]); }
   win.sort((a,b)=>a-b); const base=win.length?win[Math.floor(win.length*.05)]:0, rel=h=>Math.max(0,h-base), hmax=win.length?rel(win[win.length-1]):0;
   const top=hmax>600?2.5:hmax>250?1.6:.6, sc=Math.max(hmax,300), ground=h=>h<=.5?null:Math.min(top,Math.pow(rel(h)/sc,.8)*top);
+  { const hAbs=base+hmax; E.elevToY=m=>m>hAbs?999:m<=base?-5:Math.min(top,Math.pow(rel(m)/sc,.8)*top); }     // 雪線用：真實海拔（公尺）→ 場景高度
   const grass=M(0x8cb86a), crop=[M(0xd9c46a),M(0xa9c862),M(0xc9a35a)], sand=M(0xe3cf9a), riverM=M(0x4a86b8), roadM=M(0x596069), HS=D.hs||1;      // 道路用較淺的灰；HS 是建築高度倍率（城市可在 ring.hs 設定）
   const code=(s,k)=>s&&s[k]?+s[k]:0;
   const B=D.basin||null, B2=(B&&B.h)||45, darkG=M(0x4b7440), lightG=M(0x86a866), rockM=M(0x9c9a8a);

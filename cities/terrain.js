@@ -66,6 +66,7 @@ export function buildTerrain(E, spec, makeParts){
   const land=H.filter(v=>v>.5).sort((a,b)=>a-b), base=land.length?land[Math.floor(land.length*.05)]:0, rel=h=>Math.max(0,h-base);
   const hmax=Math.max(...H.map(rel)), top=hmax>1500?.7:hmax>400?.55:.3, scale=hmax>400?hmax:260;
   const ground=h=>h<=.5?null:.06+Math.min(top,Math.pow(rel(h)/scale,.75)*top);
+  { const hAbs=Math.max(...H); E.elevToY=m=>m>hAbs?999:m<=base?-5:.06+Math.min(top,Math.pow(rel(m)/scale,.75)*top); }     // 雪線用：真實海拔（公尺）→ 場景高度；高過最高點就不積雪
   const cellOf=(x,z)=>[Math.max(0,Math.min(N-1,Math.floor((x+6)/cell))),Math.max(0,Math.min(N-1,Math.floor((z+6)/cell)))];
   const heightAt=(x,z)=>{ const [i,j]=cellOf(x,z); return ground(H[id(i,j)]); };
 

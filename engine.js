@@ -39,12 +39,14 @@ const scene = new THREE.Scene();
 /* ---------- 材質與靜態物件（同色合併，手機比較順） ---------- */
 const mats = {}, bins = {};
 const snowU = {value:0};            // 積雪程度 0~1：只讓「朝上的面」變白（屋頂、草地、樹頂、路面）
+const snowYU = {value:999}, snowCapU = {value:0};   // 雪線：場景高度高過 snowYU 的朝上面變白（snowCapU=0 就關閉）。山頂積雪、寒冷的日子連低處也會白
 function snowify(m){
   if(m.metalness>0 || m.roughness<.4) return m;      // 水面、玻璃不積雪
-  m.onBeforeCompile = sh => { sh.uniforms.uSnow = snowU;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow;')
-      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n  float snowK = smoothstep(.55,.85,dot(normalize(normal), normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))) * uSnow;\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.94,.97,1.), snowK*.93);'); };
-  m.customProgramCacheKey = () => 'snow1';
+  m.onBeforeCompile = sh => { sh.uniforms.uSnow = snowU; sh.uniforms.uSnowY = snowYU; sh.uniforms.uCap = snowCapU;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vWY;').replace('#include <begin_vertex>','#include <begin_vertex>\n  vWY = (modelMatrix*vec4(transformed,1.)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow; uniform float uSnowY; uniform float uCap; varying float vWY;')
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n  float snowUp = smoothstep(.55,.85,dot(normalize(normal), normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)));\n  float snowK = max(snowUp*uSnow, snowUp*smoothstep(uSnowY-.06,uSnowY,vWY)*uCap);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.94,.97,1.), snowK*.93);'); };
+  m.customProgramCacheKey = () => 'snow2';
   return m;
 }
 const M = (color, o={}) => mats[color+JSON.stringify(o)] ||= snowify(new THREE.MeshStandardMaterial({color,roughness:.7,flatShading:true,...o}));
@@ -292,7 +294,7 @@ async function weather(){
   try{
     const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=${encodeURIComponent(city.tz||'Asia/Taipei')}`);
     if(!r.ok) throw 0; const d=await r.json();
-    const c=d.current; live={temp:Math.round(c.temperature_2m),s:codeState(c.weather_code,(c.cloud_cover??60)/100,c.wind_speed_10m)};
+    const c=d.current; live={temp:Math.round(c.temperature_2m),elev:Number.isFinite(d.elevation)?d.elevation:null,s:codeState(c.weather_code,(c.cloud_cover??60)/100,c.wind_speed_10m)};
     const mm=s=>{ const [h,m]=s.split('T')[1].split(':'); return +h*60 + +m; };
     rise=mm(d.daily.sunrise[0]); set=mm(d.daily.sunset[0]);
   }catch(err){ live=null; }
@@ -316,7 +318,16 @@ $('now').onclick=()=>{ timeMode(true,false); minutes=taipei(); $('time').value=m
 $('play').onclick=()=>{ timeMode(false,!playing); };
 
 const C=h=>new THREE.Color(h);
+/* 雪線：用氣溫與海拔估「0°C 附近」的高度（每升高 100 公尺約降 0.65°C），再換成場景高度。地形版與外圍真實底圖會提供 ENV.elevToY（公尺→場景高度） */
+function snowLine(){
+  const f=ENV.elevToY; if(!f){ snowCapU.value=0; return; }
+  let y=999;
+  if(mode==='snow') y=-5;                                              // 預覽「雪」：所有地面都積雪
+  else if(live && Number.isFinite(live.temp) && Number.isFinite(live.elev)) y=f(live.elev+(live.temp-1)/.0065-(live.s.snow>0?300:0));
+  snowYU.value=y; snowCapU.value=y<900?1:0;
+}
 function sky(){
+  snowLine();
   const S=wstate(), k=S.k, gr=Math.min(1,S.cover*1.15), rainy=S.rain>0;
   const day=(minutes-rise)/(set-rise);                       // 0 日出、1 日落
   const up=day>=0&&day<=1;
