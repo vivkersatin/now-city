@@ -45,8 +45,8 @@ function snowify(m){
   m.onBeforeCompile = sh => { sh.uniforms.uSnow = snowU; sh.uniforms.uSnowY = snowYU; sh.uniforms.uCap = snowCapU;
     sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vWY;').replace('#include <begin_vertex>','#include <begin_vertex>\n  vWY = (modelMatrix*vec4(transformed,1.)).y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow; uniform float uSnowY; uniform float uCap; varying float vWY;')
-      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n  float snowUp = smoothstep(.55,.85,dot(normalize(normal), normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)));\n  float snowK = max(snowUp*uSnow, snowUp*smoothstep(uSnowY-.06,uSnowY,vWY)*uCap);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.94,.97,1.), snowK*.93);'); };
-  m.customProgramCacheKey = () => 'snow2';
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n  float snowUp = smoothstep(.55,.85,dot(normalize(normal), normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)));\n  float snowCapUp = smoothstep(.2,.5,dot(normalize(normal), normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)));\n  float snowK = max(snowUp*uSnow, snowCapUp*smoothstep(uSnowY-.06,uSnowY,vWY)*uCap);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.94,.97,1.), snowK*.93);'); };
+  m.customProgramCacheKey = () => 'snow3';
   return m;
 }
 const M = (color, o={}) => mats[color+JSON.stringify(o)] ||= snowify(new THREE.MeshStandardMaterial({color,roughness:.7,flatShading:true,...o}));
@@ -323,7 +323,7 @@ function snowLine(){
   const f=ENV.elevToY; if(!f){ snowCapU.value=0; return; }
   let y=999;
   if(mode==='snow') y=-5;                                              // 預覽「雪」：所有地面都積雪
-  else if(live && Number.isFinite(live.temp) && Number.isFinite(live.elev)) y=f(live.elev+(live.temp-1)/.0065-(live.s.snow>0?300:0));
+  else if(live && Number.isFinite(live.temp) && Number.isFinite(live.elev)) y=f(live.elev+(live.temp-1)/.0065-(live.s.snow>0?300:0), live.elev);
   snowYU.value=y; snowCapU.value=y<900?1:0;
 }
 function sky(){
