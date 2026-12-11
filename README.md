@@ -3,6 +3,10 @@
 手機網頁，顯示現在的時間、所在地、天氣，以及一座會動的 3D 等角微縮城市（Three.js）。
 天氣、時間、白天黑夜、日出日落的天色都會反映在畫面上。網址：https://vivkersatin.github.io/now-city/
 
+![此刻：日落與白天的臺北](img/screenshot.jpg)
+
+**想給建議或回報問題？** 到 [Issues](https://github.com/vivkersatin/now-city/issues/new) 留言就好：哪個城市的地標不對、哪裡看不懂、想看到什麼，都歡迎。網頁裡「更多 ▾」面板和頁面最下方也有「給建議」連結。
+
 ## 一、功能
 
 **主畫面**

@@ -89,7 +89,7 @@ body.show3d #fx{display:none}
       <input id="q" type="search" placeholder="搜尋其他城市" aria-label="搜尋其他城市" enterkeyhint="search" autocomplete="off">
       <button type="submit">搜尋</button>
     </form>
-    <div id="credit">天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）· 地名 <a href="https://www.bigdatacloud.com/">BigDataCloud</a></div>
+    <div id="credit">天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）· 地名 <a href="https://www.bigdatacloud.com/">BigDataCloud</a> · <a href="https://github.com/vivkersatin/now-city/issues/new" target="_blank" rel="noopener">給建議</a></div>
   </footer>
 </main>
 <script>
@@ -433,6 +433,8 @@ function renderPanel(){
   add('h3','其他');
   const lnk = document.createElement('a'); lnk.href = `chaos.html?c=${(picked && CITIES[picked.code]?.key) || 'taipei'}`;
   lnk.textContent = '🎮 3D 災難模擬器'; lnk.style.cssText = 'color:inherit;font-size:14px'; pn.append(lnk);
+  const fb = document.createElement('a'); fb.href = 'https://github.com/vivkersatin/now-city/issues/new'; fb.target = '_blank'; fb.rel = 'noopener';
+  fb.textContent = '💬 給建議／回報問題'; fb.style.cssText = 'color:inherit;font-size:14px;display:block;margin-top:8px'; pn.append(fb);
 }
 function closePanel(){ const pn = $('panel'); pn.hidden = true; $('more').textContent = '更多 ▾'; $('more').setAttribute('aria-expanded','false'); }
 $('more').onclick = ()=>{
