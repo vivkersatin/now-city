@@ -579,6 +579,24 @@ const byRank = (x,y)=>(placeRank(x.feature_code)-placeRank(y.feature_code)) || (
 const geocode = async name => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=30&language=zh`)).results || [];
 const toCity = r => ({geoId:r.id, name:r.name, label:[r.name,r.admin1,r.country].filter(Boolean).join('・'), lat:r.latitude, lon:r.longitude, timeZone:r.timezone});
 const people = r => r.population || 0;
+/* 查不到時：請維基資料把中文名稱換成英文名稱與座標，再回 open-meteo 找對應城市（不必自己去查維基） */
+async function viaWikidata(q){
+  const api = 'https://www.wikidata.org/w/api.php?format=json&origin=*&';
+  const s = await getJSON(api+`action=wbsearchentities&type=item&limit=8&language=zh-tw&uselang=zh-tw&search=${encodeURIComponent(q)}`);
+  const ids = (s.search||[]).map(x=>x.id);
+  if(!ids.length) return [];
+  const g = await getJSON(api+`action=wbgetentities&props=labels|claims&languages=en&ids=${ids.join('|')}`);
+  const seen = new Set(), out = [];
+  for(const id of ids.slice(0,5)){
+    const e = g.entities && g.entities[id], v = e && e.claims && e.claims.P625 && e.claims.P625[0] && e.claims.P625[0].mainsnak.datavalue;
+    const en = e && e.labels && e.labels.en && e.labels.en.value;
+    if(!v || !en) continue;
+    const {latitude:la, longitude:lo} = v.value;
+    const r = (await geocode(en)).filter(x=>Math.hypot(x.latitude-la,(x.longitude-lo)*Math.cos(la*Math.PI/180))*111<60).sort(byRank)[0];
+    if(r && !seen.has(r.id)){ seen.add(r.id); out.push(r); }
+  }
+  return out;
+}
 function message(text){ $('results').textContent = text; }
 function list(cities){
   $('results').textContent = '';
@@ -622,7 +640,14 @@ $('search').onsubmit = async e=>{
       if(id!==searchId) return;
       if(cands[0]) return show({...toCity(cands[0]), name:`${rep.zh}（${top.name}）`});
     }
-    if(!found.length) return message('找不到這個城市，可以改用英文名稱試試');
+    if(!found.length){
+      message('找不到，改用維基資料查英文名稱…');
+      let alt = []; try{ alt = await viaWikidata(q); }catch(e){}
+      if(id!==searchId) return;
+      if(alt.length===1) return show(toCity(alt[0]));
+      if(alt.length) return list(alt.map(toCity));
+      return message('找不到這個城市，可以改用英文名稱試試');
+    }
     list(found.slice(0,5).map(toCity));
   }catch(err){ if(id===searchId) message('搜尋失敗，請稍後再試'); }
 };
