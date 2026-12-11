@@ -56,6 +56,14 @@ function skyColors(lat,lon,code,ms){
   const night = phase==='night';
   return {top, mid, bot, night, phase, alt:a, ink: night ? '#eef3fb' : '#1f324a'};
 }
+const hhmm = (ms,off)=>{ const d=new Date(ms+off*1000); return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'); };
+// 下一個日出／日落：{icon,label,time,sub}；極區沒有日出日落時回傳 null
+function sunInfo(rise,set,off,now){
+  if(!rise || !set) return null;
+  if(now<rise) return {icon:'🌅', label:'日出', time:hhmm(rise,off), sub:`日落 ${hhmm(set,off)}`};
+  if(now<set)  return {icon:'🌇', label:'日落', time:hhmm(set,off),  sub:`明天日出 ≈ ${hhmm(rise,off)}`};
+  return {icon:'🌅', label:'明天日出', time:hhmm(rise,off), sub:`今天日落 ${hhmm(set,off)}`};
+}
 function nearestTW(lat,lon,within){
   let best=null, d=1e9;
   for(const c of TW){ const x=km(lat,lon,c[1],c[2]); if(x<d){ d=x; best=c; } }
@@ -86,9 +94,10 @@ async function getPlace(cache){
 }
 async function getWeather(lat,lon,cache){
   try{
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&timezone=auto`;
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&daily=sunrise,sunset&timeformat=unixtime&forecast_days=1&timezone=auto`;
     const d = await new Request(u).loadJSON();
-    return {temp:Math.round(d.current.temperature_2m), feel:Math.round(d.current.apparent_temperature), hum:d.current.relative_humidity_2m, code:d.current.weather_code};
+    return {temp:Math.round(d.current.temperature_2m), feel:Math.round(d.current.apparent_temperature), hum:d.current.relative_humidity_2m, code:d.current.weather_code,
+            rise:d.daily&&d.daily.sunrise?d.daily.sunrise[0]*1000:null, set:d.daily&&d.daily.sunset?d.daily.sunset[0]*1000:null, off:d.utc_offset_seconds||0};
   }catch(e){ return cache.wx || null; }
 }
 async function getImage(key){
@@ -109,6 +118,10 @@ const [icon, text] = wx ? describe(wx.code) : ['', '天氣暫時無法取得'];
 const ink = new Color(sky.ink);
 const dateStr = now.toLocaleDateString('zh-TW', {month:'long', day:'numeric', weekday:'short'});
 const wxLine = wx ? `${icon} ${text} ${wx.temp}°C` : text;
+const updated = now.toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit', hour12:false});
+const sun = wx ? sunInfo(wx.rise, wx.set, wx.off, now.getTime()) : null;
+const bigText = sun ? `${sun.icon} ${sun.time}` : updated;                  // 大字：下一個日出／日落時間（不會過期）
+const subText = sun ? `${sun.label} · ${sun.sub}` : '更新時間';
 
 function build(family){
   const w = new ListWidget();
@@ -116,12 +129,12 @@ function build(family){
   w.refreshAfterDate = new Date(Date.now() + 15*60000);
   if(family==='accessoryInline'){ w.addText(wx ? `${place.name} ${icon}${wx.temp}°` : place.name); return w; }
   if(family==='accessoryCircular'){
-    const t = w.addDate(now); t.applyTimeStyle(); t.font = Font.semiboldSystemFont(14); t.centerAlignText();
+    const t = w.addText(sun ? `${sun.icon}${sun.time}` : updated); t.font = Font.semiboldSystemFont(12); t.centerAlignText(); t.minimumScaleFactor = .6;
     if(wx){ const x = w.addText(`${wx.temp}°`); x.font = Font.systemFont(12); x.centerAlignText(); }
     return w;
   }
   if(family==='accessoryRectangular'){
-    const t = w.addDate(now); t.applyTimeStyle(); t.font = Font.semiboldSystemFont(20);
+    const t = w.addText(bigText); t.font = Font.semiboldSystemFont(20);
     const p = w.addText(place.name); p.font = Font.boldSystemFont(13);
     const x = w.addText(wxLine); x.font = Font.systemFont(12); x.lineLimit = 1;
     return w;
@@ -133,8 +146,9 @@ function build(family){
   w.setPadding(12, 14, 12, 14);
   if(family==='large' || family==='extraLarge'){
     w.setPadding(20, 20, 18, 20);
-    const d = w.addText(dateStr); d.font = Font.mediumSystemFont(14); d.textColor = ink; d.textOpacity = .8;
-    const t = w.addDate(now); t.applyTimeStyle(); t.font = Font.ultraLightSystemFont(76); t.textColor = ink; t.minimumScaleFactor = .6;
+    const d = w.addText(`${dateStr} · 更新 ${updated}`); d.font = Font.mediumSystemFont(14); d.textColor = ink; d.textOpacity = .8;
+    const t = w.addText(bigText); t.font = Font.ultraLightSystemFont(70); t.textColor = ink; t.minimumScaleFactor = .6;
+    const sb = w.addText(subText); sb.font = Font.mediumSystemFont(14); sb.textColor = ink; sb.textOpacity = .8;
     const p = w.addText(place.name); p.font = Font.boldSystemFont(26); p.textColor = ink; p.lineLimit = 1; p.minimumScaleFactor = .7;
     const x = w.addText(wxLine); x.font = Font.systemFont(18); x.textColor = ink; x.lineLimit = 1;
     if(wx){ const e = w.addText(`體感 ${wx.feel}° · 濕度 ${wx.hum}%`); e.font = Font.systemFont(13); e.textColor = ink; e.textOpacity = .75; }
@@ -150,8 +164,9 @@ function build(family){
   const small = family==='small';
   const row = w.addStack(); row.layoutHorizontally(); row.centerAlignContent();
   const left = row.addStack(); left.layoutVertically();
-  const d = left.addText(dateStr); d.font = Font.mediumSystemFont(11); d.textColor = ink; d.textOpacity = .8;
-  const t = left.addDate(now); t.applyTimeStyle(); t.font = Font.ultraLightSystemFont(small?34:44); t.textColor = ink; t.minimumScaleFactor = .6;
+  const d = left.addText(small ? dateStr : `${dateStr} · 更新 ${updated}`); d.font = Font.mediumSystemFont(11); d.textColor = ink; d.textOpacity = .8;
+  const t = left.addText(bigText); t.font = Font.ultraLightSystemFont(small?30:40); t.textColor = ink; t.minimumScaleFactor = .6; t.lineLimit = 1;
+  if(!small){ const sb = left.addText(subText); sb.font = Font.systemFont(11); sb.textColor = ink; sb.textOpacity = .8; sb.lineLimit = 1; sb.minimumScaleFactor = .7; }
   const p = left.addText(place.name); p.font = Font.boldSystemFont(small?14:16); p.textColor = ink; p.lineLimit = 1; p.minimumScaleFactor = .7;
   const x = left.addText(wxLine); x.font = Font.systemFont(small?11:12); x.textColor = ink; x.lineLimit = 1; x.minimumScaleFactor = .7;
   if(!small && wx){
