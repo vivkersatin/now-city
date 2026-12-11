@@ -1,0 +1,158 @@
+// 此刻 now-city 小工具（Scriptable）
+// 桌面小工具：小／中尺寸；鎖定畫面：矩形、圓形、單行。點一下會開啟「此刻」網頁。
+// 天色用太陽高度計算，和網頁同一套：日出偏粉金、日落偏紫橘。
+const SITE = 'https://vivkersatin.github.io/now-city/';
+
+// ---------- 純計算（可在電腦上測試） ----------
+const TW = [['臺北市',25.04,121.56,'taipei'],['新北市',25.01,121.47,'newtaipei'],['桃園市',24.99,121.30,'taoyuan'],['臺中市',24.16,120.65,'taichung'],['臺南市',22.99,120.19,'tainan'],['高雄市',22.62,120.31,'kaohsiung'],['基隆市',25.13,121.74,'keelung'],['新竹市',24.81,120.97,'hsinchucity'],['新竹縣',24.83,121.01,'hsinchu'],['苗栗縣',24.56,120.82,'miaoli'],['彰化縣',24.08,120.54,'changhua'],['南投縣',23.90,120.69,'nantou'],['雲林縣',23.71,120.54,'yunlin'],['嘉義市',23.48,120.45,'chiayicity'],['嘉義縣',23.46,120.29,'chiayi'],['屏東縣',22.68,120.49,'pingtung'],['宜蘭縣',24.73,121.76,'yilan'],['花蓮縣',23.98,121.60,'hualien'],['臺東縣',22.76,121.14,'taitung'],['澎湖縣',23.57,119.58,'penghu'],['金門縣',24.45,118.38,'kinmen'],['連江縣',26.16,119.95,'lienchiang']];
+const toTai = t => String(t||'').replace(/台/g,'臺');
+const km = (la1,lo1,la2,lo2) => Math.hypot(la1-la2,(lo1-lo2)*Math.cos(la1*Math.PI/180))*111;
+
+function sunAlt(lat,lon,ms){
+  const R=Math.PI/180, n=(ms-Date.UTC(2000,0,1,12))/864e5;
+  const L=(280.460+.9856474*n)%360, g=((357.528+.9856003*n)%360)*R;
+  const lam=(L+1.915*Math.sin(g)+.020*Math.sin(2*g))*R, eps=(23.439-4e-7*n)*R;
+  const dec=Math.asin(Math.sin(eps)*Math.sin(lam)), ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam));
+  const gmst=(18.697374558+24.06570982441908*n)%24, H=(gmst*15+lon)*R-ra, p=lat*R;
+  return Math.asin(Math.sin(p)*Math.sin(dec)+Math.cos(p)*Math.cos(dec)*Math.cos(H))/R;
+}
+function glowOf(alt){
+  if(alt<-7 || alt>12) return 0;
+  const x = alt<0 ? (alt+7)/7 : 1-alt/12;
+  return x*x*(3-2*x);
+}
+function hexMix(a,b,k){
+  const f=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)), x=f(a), y=f(b);
+  return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*k).toString(16).padStart(2,'0')).join('');
+}
+const GREY_CODES = c => c===3 || c===45 || c===48 || (c>=51&&c<=67) || (c>=71&&c<=77) || (c>=80&&c<=86) || c>=95;
+function describe(c){
+  if(c===0) return ['☀️','晴'];
+  if(c===1||c===2) return ['🌤️','多雲時晴'];
+  if(c===3) return ['☁️','陰天'];
+  if(c===45||c===48) return ['🌫️','霧'];
+  if(c>=51&&c<=57) return ['🌦️','毛毛雨'];
+  if((c>=61&&c<=67)||(c>=80&&c<=82)) return ['🌧️','下雨'];
+  if((c>=71&&c<=77)||c===85||c===86) return ['❄️','下雪'];
+  if(c>=95) return ['⛈️','雷雨'];
+  return ['⛅','多雲'];
+}
+// 回傳 {top,mid,bot,ink,night,phase}
+function skyColors(lat,lon,code,ms){
+  const grey = GREY_CODES(code);
+  const a = sunAlt(lat,lon,ms), g = glowOf(a), rising = sunAlt(lat,lon,ms+6e5) > a;
+  const base = { day: grey?['#a9b7c4','#d3dbe2']:['#9fc6e8','#e2eef6'], night: grey?['#1d2430','#3a4554']:['#0f1b36','#33476b'] };
+  const warm = { dawn: grey?['#a9aecb','#e0b8bd','#f6d6b0']:['#8fa0d8','#f4aab8','#ffd9a0'],
+                 dusk: grey?['#968fb4','#d49aaa','#f0a77c']:['#8c84c6','#e690a8','#ff9a5c'] };
+  let top, mid, bot, phase;
+  if(g>.02){
+    const w = warm[rising?'dawn':'dusk'], k = Math.min(1,g*1.05), bb = base[a>0?'day':'night'];
+    top = hexMix(bb[0],w[0],k); bot = hexMix(bb[1],w[2],k); mid = hexMix(hexMix(bb[0],bb[1],.5),w[1],k);
+    phase = g>.12 ? (rising?'dawn':'dusk') : (a>0?'day':'night');
+  }else{
+    phase = a>0 ? 'day' : 'night';
+    const c = base[phase]; top=c[0]; bot=c[1]; mid=hexMix(c[0],c[1],.5);
+  }
+  const night = phase==='night';
+  return {top, mid, bot, night, phase, alt:a, ink: night ? '#eef3fb' : '#1f324a'};
+}
+function nearestTW(lat,lon,within){
+  let best=null, d=1e9;
+  for(const c of TW){ const x=km(lat,lon,c[1],c[2]); if(x<d){ d=x; best=c; } }
+  return d<=within ? best : null;
+}
+
+// ---------- 以下是 Scriptable 介面 ----------
+const fm = FileManager.local();
+const cachePath = fm.joinPath(fm.documentsDirectory(), 'now-city-cache.json');
+const readCache = ()=>{ try{ return JSON.parse(fm.readString(cachePath)); }catch(e){ return {}; } };
+const writeCache = o=>{ try{ fm.writeString(cachePath, JSON.stringify(o)); }catch(e){} };
+
+async function getPlace(cache){
+  let lat, lon;
+  try{ Location.setAccuracyToKilometer(); const l = await Location.current(); lat=l.latitude; lon=l.longitude; }
+  catch(e){ lat = cache.lat ?? 25.04; lon = cache.lon ?? 121.56; }
+  let name = cache.lat!=null && km(lat,lon,cache.lat,cache.lon)<3 ? cache.name : null;
+  let key = null;
+  try{
+    const r = (await Location.reverseGeocode(lat,lon,'zh_TW'))[0] || {};
+    const names = [r.administrativeArea, r.subAdministrativeArea, r.locality].filter(Boolean).map(toTai);
+    const hit = TW.find(c=>names.includes(c[0]));
+    if(hit){ name = hit[0]; key = hit[3]; }
+    else name = r.locality || r.subAdministrativeArea || r.administrativeArea || r.country || name;
+  }catch(e){}
+  if(!key){ const n = nearestTW(lat,lon,60); key = n ? n[3] : 'generic'; }
+  return {lat, lon, name: name || '目前位置', key};
+}
+async function getWeather(lat,lon,cache){
+  try{
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&timezone=auto`;
+    const d = await new Request(u).loadJSON();
+    return {temp:Math.round(d.current.temperature_2m), feel:Math.round(d.current.apparent_temperature), hum:d.current.relative_humidity_2m, code:d.current.weather_code};
+  }catch(e){ return cache.wx || null; }
+}
+async function getImage(key){
+  const p = fm.joinPath(fm.documentsDirectory(), `now-city-${key}.png`);
+  try{ const img = await new Request(`${SITE}img/${key}.webp`).loadImage(); fm.writeImage(p, img); return img; }
+  catch(e){ try{ return fm.readImage(p); }catch(e2){ return null; } }
+}
+
+const cache = readCache();
+const place = await getPlace(cache);
+const wx = await getWeather(place.lat, place.lon, cache);
+const img = await getImage(place.key);
+writeCache({lat:place.lat, lon:place.lon, name:place.name, wx});
+
+const now = new Date();
+const sky = skyColors(place.lat, place.lon, wx ? wx.code : 3, now.getTime());
+const [icon, text] = wx ? describe(wx.code) : ['', '天氣暫時無法取得'];
+const ink = new Color(sky.ink);
+const dateStr = now.toLocaleDateString('zh-TW', {month:'long', day:'numeric', weekday:'short'});
+const wxLine = wx ? `${icon} ${text} ${wx.temp}°C` : text;
+
+function build(family){
+  const w = new ListWidget();
+  w.url = SITE;
+  w.refreshAfterDate = new Date(Date.now() + 15*60000);
+  if(family==='accessoryInline'){ w.addText(wx ? `${place.name} ${icon}${wx.temp}°` : place.name); return w; }
+  if(family==='accessoryCircular'){
+    const t = w.addDate(now); t.applyTimeStyle(); t.font = Font.semiboldSystemFont(14); t.centerAlignText();
+    if(wx){ const x = w.addText(`${wx.temp}°`); x.font = Font.systemFont(12); x.centerAlignText(); }
+    return w;
+  }
+  if(family==='accessoryRectangular'){
+    const t = w.addDate(now); t.applyTimeStyle(); t.font = Font.semiboldSystemFont(20);
+    const p = w.addText(place.name); p.font = Font.boldSystemFont(13);
+    const x = w.addText(wxLine); x.font = Font.systemFont(12); x.lineLimit = 1;
+    return w;
+  }
+  const g = new LinearGradient();
+  g.colors = [new Color(sky.top), new Color(sky.mid), new Color(sky.bot)];
+  g.locations = [0, .52, 1];
+  w.backgroundGradient = g;
+  w.setPadding(12, 14, 12, 14);
+  const small = family==='small';
+  const row = w.addStack(); row.layoutHorizontally(); row.centerAlignContent();
+  const left = row.addStack(); left.layoutVertically();
+  const d = left.addText(dateStr); d.font = Font.mediumSystemFont(11); d.textColor = ink; d.textOpacity = .8;
+  const t = left.addDate(now); t.applyTimeStyle(); t.font = Font.ultraLightSystemFont(small?34:44); t.textColor = ink; t.minimumScaleFactor = .6;
+  const p = left.addText(place.name); p.font = Font.boldSystemFont(small?14:16); p.textColor = ink; p.lineLimit = 1; p.minimumScaleFactor = .7;
+  const x = left.addText(wxLine); x.font = Font.systemFont(small?11:12); x.textColor = ink; x.lineLimit = 1; x.minimumScaleFactor = .7;
+  if(!small && wx){
+    const e = left.addText(`體感 ${wx.feel}° · 濕度 ${wx.hum}%`); e.font = Font.systemFont(10); e.textColor = ink; e.textOpacity = .75;
+  }
+  if(!small){
+    row.addSpacer();
+    if(img){ const im = row.addImage(img); im.imageSize = new Size(118,118); im.resizable = true; im.aspectRatio = 1; im.cornerRadius = 12; }
+  }else if(img){
+    left.addSpacer(2);
+    const im = left.addImage(img); im.imageSize = new Size(60,40); im.resizable = true; im.aspectRatio = 1.5; im.centerAlignImage();
+  }
+  return w;
+}
+
+const family = config.widgetFamily || 'medium';
+const widget = build(family);
+if(config.runsInWidget) Script.setWidget(widget);
+else await widget.presentMedium();
+Script.complete();
