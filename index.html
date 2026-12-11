@@ -18,17 +18,17 @@ html,body{height:var(--screen,100%);overflow:hidden}
 body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:var(--bottom);-webkit-user-select:none;user-select:none}
 #sky{position:fixed;inset:0;background:linear-gradient(var(--top),var(--bottom));transition:background 1s}
 main{position:relative;height:var(--screen,100%);display:flex;flex-direction:column;align-items:center;text-align:center;
- padding:calc(env(safe-area-inset-top) + 30px) 16px calc(env(safe-area-inset-bottom) + 10px)}
+ padding:calc(env(safe-area-inset-top) + 22px) 16px calc(env(safe-area-inset-bottom) + 8px)}
 header,footer{position:relative;z-index:3;width:100%}
 #date{font-size:17px;font-weight:500}
-#time{font-size:min(23vw,12vh,104px);font-weight:200;line-height:1.1;font-variant-numeric:tabular-nums}
+#time{font-size:min(21vw,10.5vh,96px);font-weight:200;line-height:1.1;font-variant-numeric:tabular-nums}
 #time small{font-size:.32em;margin-left:4px;font-weight:300}
-#place{font-size:24px;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
-#weather{font-size:17px;margin-top:4px;min-height:1.4em}
-#info{font-size:14px;line-height:1.55;margin-top:2px;opacity:.9}
+#place{font-size:22px;font-weight:600;margin-top:0;overflow-wrap:anywhere}
+#weather{font-size:16px;margin-top:2px;min-height:1.4em}
+#info{font-size:13px;line-height:1.45;margin-top:2px;opacity:.8}
 #info:empty{display:none}
 #info .dot{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.25em;vertical-align:baseline}
-#more,#share{font-size:12px;padding:2px 10px;margin-top:4px;background:rgba(255,255,255,.28)}
+#more,#share{font-size:11px;padding:1px 9px;margin-top:6px;background:rgba(255,255,255,.2);border-color:transparent;opacity:.8}
 #panel{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(92vw,420px);max-height:56vh;overflow-y:auto;z-index:20;color:#1f324a;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:left;font-size:15px}
 #panel[hidden]{display:none}
 #panel h3{font-size:13px;font-weight:600;margin:12px 0 6px;opacity:.65}
@@ -44,16 +44,16 @@ header,footer{position:relative;z-index:3;width:100%}
 #panel .fav{background:rgba(31,50,74,.1);border:0;color:inherit;font-size:14px;margin-top:2px}
 #stage{flex:1;min-height:0;width:100%;max-width:640px;position:relative;display:flex;align-items:center;justify-content:center}
 #city{width:108%;max-width:none;height:100%;object-fit:contain;transition:filter 1s,opacity .4s;filter:var(--filter,none)}
-#note{font-size:13px;min-height:1.5em;margin-bottom:6px}
+#note{font-size:12px;min-height:1.3em;margin-bottom:4px;opacity:.7}
 form{display:flex;gap:6px;max-width:420px;margin:0 auto}
 input{flex:1;min-width:0;font:inherit;font-size:16px;color:#1f324a;background:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.7);border-radius:99px;padding:9px 16px;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
 button{font:inherit;font-size:15px;flex:none;white-space:nowrap;color:inherit;background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.55);border-radius:99px;padding:8px 14px;cursor:pointer}
 #results{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:22vh;overflow-y:auto}
-#results:not(:empty){margin-bottom:8px}
-#back{margin-bottom:8px}
-#sunrow{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
+#results:not(:empty){margin-bottom:6px;font-size:13px}
+#sunrow{display:flex;gap:6px;justify-content:center;margin-bottom:6px}
+#sunrow button{font-size:13px;padding:6px 12px}
 [hidden]{display:none!important}
-#credit{font-size:10px;opacity:.7;margin-top:8px}
+#credit{font-size:9px;opacity:.45;margin-top:6px}
 #credit a{color:inherit}
 #fx{position:fixed;top:0;left:0;z-index:2;pointer-events:none;width:100%;height:var(--screen,100%)}
 #city.ai{object-fit:cover;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1;-webkit-mask-image:radial-gradient(circle closest-side,#000 80%,transparent 100%);mask-image:radial-gradient(circle closest-side,#000 80%,transparent 100%)}
@@ -82,8 +82,7 @@ body.show3d #fx{display:none}
   <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"></div>
   <footer>
     <div id="note"></div>
-    <div id="sunrow"><button id="sunset" type="button">🌇 日落的地方</button><button id="sunrise" type="button">🌅 日出的地方</button></div>
-    <button id="back" type="button" hidden>📍 回到目前位置</button>
+    <div id="sunrow"><button id="sunset" type="button">🌇 日落</button><button id="sunrise" type="button">🌅 日出</button><button id="back" type="button" hidden>📍 現在位置</button></div>
     <div id="results" aria-live="polite"></div>
     <form id="search" role="search">
       <input id="q" type="search" placeholder="搜尋其他城市" aria-label="搜尋其他城市" enterkeyhint="search" autocomplete="off">
@@ -234,7 +233,7 @@ async function model(params, name){
   catch(e){ if(artKey===id) art(params, name); return; }
   if(artKey!==id) return;
   use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name})));
-  $('note').textContent = d.curated ? '' : 'AI 挑選地標、自動組裝，內容可能有誤';
+  $('note').textContent = d.curated ? '' : 'AI 組裝，地標可能有誤';
 }
 /* 台灣縣市：優先用 Worker 準備的 24×24 地形版；取不到就退回手工 12×12 模型 */
 const HAND = new Set(['taipei','taichung','kaohsiung','tainan']);
