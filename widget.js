@@ -131,6 +131,22 @@ function build(family){
   g.locations = [0, .52, 1];
   w.backgroundGradient = g;
   w.setPadding(12, 14, 12, 14);
+  if(family==='large' || family==='extraLarge'){
+    w.setPadding(20, 20, 18, 20);
+    const d = w.addText(dateStr); d.font = Font.mediumSystemFont(14); d.textColor = ink; d.textOpacity = .8;
+    const t = w.addDate(now); t.applyTimeStyle(); t.font = Font.ultraLightSystemFont(76); t.textColor = ink; t.minimumScaleFactor = .6;
+    const p = w.addText(place.name); p.font = Font.boldSystemFont(26); p.textColor = ink; p.lineLimit = 1; p.minimumScaleFactor = .7;
+    const x = w.addText(wxLine); x.font = Font.systemFont(18); x.textColor = ink; x.lineLimit = 1;
+    if(wx){ const e = w.addText(`體感 ${wx.feel}° · 濕度 ${wx.hum}%`); e.font = Font.systemFont(13); e.textColor = ink; e.textOpacity = .75; }
+    w.addSpacer();
+    if(img){
+      const r = w.addStack(); r.layoutHorizontally(); r.addSpacer();
+      const im = r.addImage(img); im.imageSize = new Size(300,300); im.resizable = true; im.aspectRatio = 1; im.cornerRadius = 14;
+      r.addSpacer();
+    }
+    w.addSpacer();
+    return w;
+  }
   const small = family==='small';
   const row = w.addStack(); row.layoutHorizontally(); row.centerAlignContent();
   const left = row.addStack(); left.layoutVertically();
