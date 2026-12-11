@@ -14,8 +14,9 @@
 <style>
 :root{--top:#b4cadd;--bottom:#dde7ef;--ink:#1f324a}
 *{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--top)}
 html,body{height:var(--screen,100%);overflow:hidden}
-body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:var(--bottom);-webkit-user-select:none;user-select:none}
+body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:var(--ink);background:var(--top);-webkit-user-select:none;user-select:none}
 #sky{position:fixed;inset:0;background:radial-gradient(ellipse 85% 38% at var(--gx,50%) 66%,var(--glow,transparent),transparent 75%),linear-gradient(var(--top),var(--mid,var(--bottom)) 52%,var(--bottom))}
 main{position:relative;height:var(--screen,100%);display:flex;flex-direction:column;align-items:center;text-align:center;
  padding:calc(env(safe-area-inset-top) + 22px) 16px calc(env(safe-area-inset-bottom) + 8px)}
