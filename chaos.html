@@ -31,6 +31,24 @@ small{display:block;font-size:11px;opacity:.75;margin-top:8px}
 small a{color:inherit}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;z-index:20;background:#a9cdea;transition:opacity .4s}
 #loading.done{opacity:0;pointer-events:none}
+#pad{position:fixed;left:0;right:0;bottom:0;height:200px;pointer-events:none;z-index:12}
+#pad[hidden],#result[hidden]{display:none}
+#stick{position:absolute;left:calc(env(safe-area-inset-left) + 22px);bottom:calc(env(safe-area-inset-bottom) + 26px);width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.act{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:13px;font-weight:700;line-height:1.1}
+#fireBtn{right:calc(env(safe-area-inset-right) + 22px);bottom:calc(env(safe-area-inset-bottom) + 40px);width:92px;height:92px;font-size:30px;background:rgba(80,200,255,.55)}
+#fireBtn.on{background:rgba(180,240,255,.95);color:#06304a}
+#fireBtn span{font-size:12px;margin-top:2px}
+#spinBtn{right:calc(env(safe-area-inset-right) + 124px);bottom:calc(env(safe-area-inset-bottom) + 22px);width:68px;height:68px;font-size:24px}
+#spinBtn span{font-size:11px}
+#quitBtn{position:absolute;pointer-events:auto;right:calc(env(safe-area-inset-right) + 18px);bottom:calc(env(safe-area-inset-bottom) + 146px);padding:5px 12px;font-size:12px}
+body.playing footer{display:none}
+#result{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;width:min(86vw,340px);padding:22px 20px;border-radius:22px;text-align:center;background:rgba(18,26,40,.78);color:#fff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.3)}
+#result h2{font-size:15px;font-weight:600;opacity:.8}
+#result .big{font-size:56px;font-weight:800;line-height:1.1;margin:6px 0}
+#result .rank{font-size:18px;font-weight:700}
+#result .best{font-size:13px;opacity:.75;margin-top:6px}
+#result .row{margin-top:14px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -46,6 +64,7 @@ small a{color:inherit}
 </header>
 <footer>
   <div class="row" id="btns">
+    <button id="playBtn">🎮 操控哥吉拉</button>
     <button data-mode="zombie">🧟 殭屍爬出</button>
     <button data-mode="meteor">☄️ 隕石轟炸</button>
     <button data-mode="godzilla">🦖 哥吉拉熱線</button>
@@ -56,6 +75,19 @@ small a{color:inherit}
   <small>單指旋轉、雙指縮放 · <a href="./">回到「此刻」主頁</a></small>
 </footer>
 
+<div id="pad" hidden>
+  <div id="stick" aria-label="移動搖桿"><div id="knob"></div></div>
+  <button id="quitBtn">✖ 結束</button>
+  <button class="act" id="spinBtn" aria-label="尾巴橫掃">🌀<span>掃尾</span></button>
+  <button class="act" id="fireBtn" aria-label="原子吐息（按住）">🔥<span>按住噴火</span></button>
+</div>
+<div id="result" hidden>
+  <h2>🦖 破壞結束</h2>
+  <div class="big" id="rScore">0%</div>
+  <div class="rank" id="rRank"></div>
+  <div class="best" id="rBest"></div>
+  <div class="row"><button id="rAgain">再玩一次</button><button id="rShare">分享成績</button><button id="rClose">關閉</button></div>
+</div>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -613,6 +645,7 @@ const NAME = {zombie:'殭屍入侵', meteor:'隕石轟炸', godzilla:'哥吉拉'
 let zombies = [], meteors = [], godz = null, beam = null, sage = null, shield = null;
 let sageT = 0, glow = 0, glowTo = 0, boomBase = 0, boomCol = 0xff8a30, boomPos = new THREE.Vector3(0,6,0);
 let anyCast = false, idleT = 0, script = null, maxPct = 0, zk = 0, envKeyNow = '';
+let play = null; const joy = {x:0,y:0}, inp = {fire:false, spin:false}, keys = {};
 const dummyV = new THREE.Vector3(), _a = new THREE.Vector3();
 const shieldOn = () => !!shield && shield.t > 1 && shield.t < shield.dur - 1;
 const bump = (c,p,v) => { if(v > boomBase){ boomBase = v; boomCol = c; boomPos.copy(p); } };
@@ -621,6 +654,7 @@ function clearFX(){
   while(dyn.children.length) dyn.remove(dyn.children[0]);
   rings.length = 0; scorches.length = 0; fires.length = 0; killParticles(); killDebris();
   zombies = []; meteors = []; godz = null; beam = null; sage = null; shield = null;
+  play = null; inp.fire = inp.spin = false; document.body.classList.remove('playing'); $('pad').hidden = true; $('result').hidden = true;
   for(const k in FXS) FXS[k] = null;
   shakeAmt = 0; boom.intensity = 0; boomBase = 0; anyCast = false; idleT = 0; script = null; envKeyNow = ''; zk = 0; maxPct = 0;
   resetUnits(); dayEnv(); starTo = 0; glowTo = 0; winMat.emissiveIntensity = 0;
@@ -881,6 +915,125 @@ function godzUpdate(dt){
   if(t >= F.dur) endFx('godzilla');
 }
 
+/* ---------- 操控哥吉拉（玩家模式）：搖桿移動、踩垮建築、按住噴火、掃尾 ---------- */
+const PLAY_DUR = 30, PLAY_R = 18, _cd = new THREE.Vector3();
+const bestKey = 'chaos-best-' + (new URLSearchParams(location.search).get('c') || 'taipei');
+const readBest = () => { try{ return +localStorage.getItem(bestKey) || 0; }catch(e){ return 0; } };
+const saveBest = v => { try{ localStorage.setItem(bestKey, String(v)); }catch(e){} };
+function stomp(x,z){
+  shakeAmt = Math.max(shakeAmt,.22);
+  for(let i=0;i<5;i++) emit(false, x+rand(.4), .1, z+rand(.4), rand(1), rand(.3,1), rand(1), .4, 1.6, 1.3, 0xa89c88, .6, 0, 1);
+  shock(x,z,1.5,0xe0e0d0,.45); destroyAt(x,z,2.0,1.15,{style:'burn'});
+}
+function startPlay(){
+  clearFX();
+  anyCast = true; idleT = 0; document.body.classList.add('dark','playing'); controls.autoRotate = false; camAuto = false;
+  godz = buildGodzilla(); const g = godz.g; g.scale.setScalar(.62); g.position.set(-16.5,0,0); g.rotation.set(0,Math.PI/2,0); dyn.add(g);
+  beam = makeBeam();
+  play = {t:0, hd:Math.PI/2, ph:0, step:0, en:100, lock:false, spin:0, spinCd:0, tm:0, tm2:0, tm3:0, over:false, mag:0};
+  setEnv(0x0a1424,0x35609a,.85,0x7fb2ff,1.1,.011); starTo = .5;
+  const mob = innerWidth < 600; controls.target.set(-16.5,1.2,0); camera.position.set(-16.5+(mob?28:20), mob?31:23, mob?33:25);
+  $('pad').hidden = false; $('result').hidden = true; $('barWrap').classList.add('active'); syncButtons();
+}
+function endPlay(){
+  const P = play; P.over = true; inp.fire = false; $('pad').hidden = true;
+  const pct = Math.round(kills/Math.max(1,U.length)*100), old = readBest(), isBest = pct > old; if(isBest) saveBest(pct);
+  const rank = pct >= 85 ? '👑 末日君主' : pct >= 65 ? '🔥 怪獸之王' : pct >= 45 ? '💥 城市殺手' : pct >= 25 ? '🦖 小小哥吉拉' : '🚶 路過的觀光客';
+  $('rScore').textContent = pct + '%'; $('rRank').textContent = rank;
+  $('rBest').textContent = isBest ? '🎉 新紀錄！' : `最佳紀錄 ${old}%`;
+  P.pct = pct; P.rank = rank; $('result').hidden = false; flashScreen('#ffffff',.35);
+}
+function playUpdate(dt){
+  const P = play, G = godz, g = G.g; if(!P) return;
+  if(!P.over){
+    P.t += dt;
+    // 輸入：搖桿＋鍵盤，方向相對於目前鏡頭
+    let jx = joy.x + (keys.arrowright||keys.d?1:0) - (keys.arrowleft||keys.a?1:0), jy = joy.y + (keys.arrowup||keys.w?1:0) - (keys.arrowdown||keys.s?1:0);
+    const jm = Math.hypot(jx,jy); if(jm > 1){ jx /= jm; jy /= jm; }
+    camera.getWorldDirection(_cd); let fx = _cd.x, fz = _cd.z; const fl = Math.hypot(fx,fz) || 1; fx /= fl; fz /= fl;
+    let mx = fx*jy - fz*jx, mz = fz*jy + fx*jx; const mag = Math.min(1, Math.hypot(mx,mz));
+    if(inp.spin){ inp.spin = false; if(P.spin <= 0 && P.spinCd <= 0){ P.spin = .0001; P.spinCd = 2.4; P.tm3 = 0; } }
+    P.spinCd = Math.max(0, P.spinCd - dt);
+    const spinning = P.spin > 0, wantFire = (inp.fire || keys[' ']) && !spinning;
+    if(P.lock && P.en > 28) P.lock = false;
+    const firing = wantFire && !P.lock && P.en > 0;
+    if(wantFire && !P.lock && P.en <= 0) P.lock = true;
+    P.en = firing ? Math.max(0, P.en - 40*dt) : Math.min(100, P.en + 20*dt); if(P.en <= 0) P.lock = true;
+    // 移動
+    const spd = spinning ? 0 : 6.2*mag*(firing ? .6 : 1);
+    if(mag > .08 && !spinning){
+      const want = Math.atan2(mx,mz); let d = want - P.hd; d = Math.atan2(Math.sin(d),Math.cos(d)); P.hd += d*Math.min(1,dt*9);
+      g.position.x = Math.max(-PLAY_R, Math.min(PLAY_R, g.position.x + mx/Math.hypot(mx,mz)*spd*dt));
+      g.position.z = Math.max(-PLAY_R, Math.min(PLAY_R, g.position.z + mz/Math.hypot(mx,mz)*spd*dt));
+    }
+    P.mag = mag*(spinning?0:1);
+    // 走路動作與踩踏
+    if(spd > .2){ P.ph += dt*(3.2 + spd*1.25); const sw = Math.sin(P.ph); G.legs[0].rotation.x = sw*.55; G.legs[1].rotation.x = -sw*.55; G.body.position.y = Math.abs(Math.cos(P.ph))*.1;
+      const st = Math.floor(P.ph/Math.PI); if(st !== P.step){ P.step = st; const side = (st%2?1:-1)*.35;
+        stomp(g.position.x + Math.sin(P.hd)*.9 + Math.cos(P.hd)*side, g.position.z + Math.cos(P.hd)*.9 - Math.sin(P.hd)*side); } }
+    else { G.legs[0].rotation.x *= .85; G.legs[1].rotation.x *= .85; G.body.position.y *= .85; }
+    G.tail.forEach((s,i) => { s.rotation.y = Math.sin(P.t*2.2 - i*.7)*(.28+mag*.2); });
+    // 掃尾：原地轉一圈，尾巴掃過身後的建築
+    if(spinning){
+      P.spin += dt/.8; const e = Math.min(1,P.spin), ee = e*e*(3-2*e); g.rotation.y = P.hd + Math.PI*2*ee;
+      P.tm3 -= dt; if(P.tm3 <= 0){ P.tm3 = .07; const a = g.rotation.y + Math.PI, tx = g.position.x + Math.sin(a)*1.9, tz = g.position.z + Math.cos(a)*1.9;
+        shakeAmt = Math.max(shakeAmt,.2); shock(tx,tz,1.1,0xe8e0c8,.35); destroyAt(tx,tz,2.2,1.4,{style:'burn'});
+        for(let i=0;i<3;i++) emit(false, tx+rand(.4), .2, tz+rand(.4), rand(1.4), rand(.4,1.2), rand(1.4), .4, 1.5, 1, 0xa89c88, .6, 0, 1); }
+      if(e >= 1){ P.spin = 0; g.rotation.y = P.hd; }
+    } else g.rotation.y = P.hd;
+    // 原子吐息：按住噴射，掃動的光束打在前方
+    const mouth = G.mouth.getWorldPosition(dummyV.set(0,0,0)).clone();
+    G.finMat.emissiveIntensity = firing ? 3.2+Math.sin(P.t*14)*.5 : Math.max(.25, G.finMat.emissiveIntensity - dt*5);
+    G.jaw.rotation.x = firing ? .75 : Math.max(.05, G.jaw.rotation.x - dt*3);
+    if(firing){
+      const da = P.hd + Math.sin(P.t*5)*.5, tx = g.position.x + Math.sin(da)*7.5, tz = g.position.z + Math.cos(da)*7.5;
+      dummyV.set(tx,.25,tz); const len = dummyV.clone().sub(mouth).length();
+      beam.visible = true; beam.position.copy(mouth); beam.lookAt(dummyV); const pw = 1+Math.sin(P.t*40)*.12; beam.scale.set(pw,pw,len);
+      shakeAmt = Math.max(shakeAmt,.2); bump(0x66ddff, dummyV, 8); glowTo = Math.max(glowTo,.4);
+      P.tm -= dt; P.tm2 -= dt;
+      if(P.tm <= 0){ P.tm = .11; explode(tx+rand(.4),tz+rand(.4),.62,{cold:true}); destroyAt(tx,tz,2.6,1.3,{style:'burn'}); }
+      if(P.tm2 <= 0){ P.tm2 = .03; const f = Math.random(); emit(true, mathLerp(mouth.x,tx,f)+rand(.3), mathLerp(mouth.y,.25,f)+rand(.3), mathLerp(mouth.z,tz,f)+rand(.3), rand(.5),rand(.5),rand(.5), .35,.05,.5, 0xaaf0ff, .9); }
+    } else beam.visible = false;
+    $('fireBtn').classList.toggle('on', firing);
+    // 鏡頭跟隨（仍可自己旋轉、縮放）
+    const k = 1-Math.exp(-dt*4), nx = mathLerp(controls.target.x, g.position.x, k), nz = mathLerp(controls.target.z, g.position.z, k);
+    camera.position.x += nx-controls.target.x; camera.position.z += nz-controls.target.z; controls.target.x = nx; controls.target.z = nz;
+    // HUD
+    const pct = Math.round(kills/Math.max(1,U.length)*100), left = Math.max(0, Math.ceil(PLAY_DUR-P.t)), bars = Math.round(P.en/12.5);
+    $('status').textContent = P.t < 4 ? '🦖 左下搖桿移動，踩過建築會倒塌；右邊按住噴火' : P.lock ? '⚡ 能量耗盡，等待回復…' : firing ? '🦖 原子吐息！' : '🦖 盡情破壞這座城市！';
+    $('stat').textContent = `🏚️ 毀壞率 ${pct}%　⚡ ${'■'.repeat(bars)}${'□'.repeat(8-bars)}　⏱ ${left}s`;
+    $('bar').style.width = (P.t/PLAY_DUR*100).toFixed(1)+'%';
+    if(P.t >= PLAY_DUR) endPlay();
+  } else {
+    beam.visible = false; G.legs[0].rotation.x *= .85; G.legs[1].rotation.x *= .85;
+    G.tail.forEach((s,i) => { s.rotation.y = Math.sin(T*1.4 - i*.7)*.18; });
+  }
+}
+$('playBtn').addEventListener('click', startPlay);
+$('rAgain').addEventListener('click', startPlay);
+$('rClose').addEventListener('click', () => { clearFX(); $('status').textContent = '城市已重置，可任意順序施放災難'; });
+$('quitBtn').addEventListener('click', () => { clearFX(); $('status').textContent = '城市已重置，可任意順序施放災難'; });
+$('rShare').addEventListener('click', async () => {
+  const P = play; if(!P) return; const text = `我在「此刻」用哥吉拉 30 秒毀掉了 ${P.pct}% 的城市（${P.rank}）！`, url = location.origin + location.pathname;
+  try{ if(navigator.share) await navigator.share({title:'此刻 · 哥吉拉模式', text, url}); else { await navigator.clipboard.writeText(text+' '+url); $('rBest').textContent = '已複製成績，貼給朋友吧'; } }catch(e){}
+});
+{ // 搖桿與按鈕
+  const stick = $('stick'), knob = $('knob'); let jid = null;
+  const move = e => { const r = stick.getBoundingClientRect(); let dx = (e.clientX-(r.left+r.width/2))/(r.width/2), dy = (e.clientY-(r.top+r.height/2))/(r.height/2); const m = Math.hypot(dx,dy); if(m > 1){ dx /= m; dy /= m; }
+    joy.x = dx; joy.y = -dy; knob.style.transform = `translate(${dx*36}px,${dy*36}px)`; };
+  const end = e => { if(e.pointerId !== jid) return; jid = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+  stick.addEventListener('pointerdown', e => { jid = e.pointerId; stick.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
+  stick.addEventListener('pointermove', e => { if(e.pointerId === jid) move(e); });
+  stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+  const fb = $('fireBtn');
+  fb.addEventListener('pointerdown', e => { inp.fire = true; fb.setPointerCapture(e.pointerId); e.preventDefault(); });
+  const fe = () => { inp.fire = false; }; fb.addEventListener('pointerup', fe); fb.addEventListener('pointercancel', fe);
+  $('spinBtn').addEventListener('pointerdown', e => { inp.spin = true; e.preventDefault(); });
+  addEventListener('keydown', e => { if(!play || play.over) return; const k = e.key.toLowerCase(); keys[k] = true; if(k === 'e' || k === 'shift') inp.spin = true; if(k === ' ' || k.startsWith('arrow')) e.preventDefault(); });
+  addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+  addEventListener('blur', () => { for(const k in keys) keys[k] = false; inp.fire = false; });
+}
+
 /* ---------- 啟動／結束 ---------- */
 function castFx(name){
   anyCast = true; idleT = 0; document.body.classList.add('dark'); $('barWrap').classList.add('active'); controls.autoRotate = true;
@@ -935,6 +1088,7 @@ function tick(now){
   if(FXS.zombie) zombieUpdate(dt);
   if(FXS.meteor) meteorUpdate(dt);
   if(FXS.godzilla && godz) godzUpdate(dt);
+  if(play) playUpdate(dt);
   if(FXS.sage && sage) sageUpdate(dt);
   const act = hudOrder.filter(k => FXS[k]);
   if(act.length){
@@ -948,7 +1102,7 @@ function tick(now){
     if(godz) parts.push(godz.dead ? '🦖 倒下' : `🦖 HP ${'■'.repeat(Math.max(0,godz.hp))}${'□'.repeat(Math.max(0,godz.maxhp-godz.hp))}`);
     if(shieldOn()) parts.push(`🛡️ ${Math.ceil(shield.dur-1-shield.t)}s`);
     $('stat').textContent = parts.join('　');
-  } else if(anyCast && !script){
+  } else if(anyCast && !script && !play){
     idleT += dt; const left = Math.ceil(8-idleT);
     $('status').textContent = `災難暫停，城市將在 ${left} 秒後恢復——可繼續追加災難`; $('bar').style.width = '100%';
     if(idleT >= 8) finish();
@@ -968,7 +1122,7 @@ renderer.setAnimationLoop(tick);
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 renderer.setSize(innerWidth, innerHeight);
 window.__chaos = {fast:(sec,x,y,z,tx=0,ty=.6,tz=0)=>{ controls.target.set(tx,ty,tz); window.__nr=true; for(let i=0;i<sec*20;i++) tick(last+50); window.__nr=false; if(x!==undefined){ camera.position.set(x,y,z); controls.autoRotate=false; } },
-  cast:castFx, combo:()=>$('comboBtn').click(), U, FXS, info:() => ({calls:renderer.info.render.calls, units:U.length, kills, zk, hp:godz&&godz.hp, shield:shieldOn(), active:Object.keys(FXS).filter(k=>FXS[k])})};
+  cast:castFx, combo:()=>$('comboBtn').click(), startPlay, play:()=>play, godz:()=>godz, joy, inp, keys, U, FXS, info:() => ({calls:renderer.info.render.calls, units:U.length, kills, zk, hp:godz&&godz.hp, shield:shieldOn(), active:Object.keys(FXS).filter(k=>FXS[k])})};
 </script>
 </body>
 </html>
