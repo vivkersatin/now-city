@@ -2,8 +2,8 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>城市資料進度</title>
 <style>
-:root{--bg:#10141a;--fg:#e8edf3;--mut:#8b97a6;--card:#1a212b;--ok:#4cc38a;--run:#f2b84b;--q:#6aa7ff;--no:#6b7685}
-@media(prefers-color-scheme:light){:root{--bg:#f4f6f9;--fg:#1b2330;--mut:#5d6a7a;--card:#fff}}
+:root{--bg:#10141a;--fg:#e8edf3;--mut:#8b97a6;--card:#1a212b;--ok:#4cc38a;--run:#f2b84b;--q:#6aa7ff;--no:#6b7685;--land:#2b3645;--sea:#141b24}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6f9;--fg:#1b2330;--mut:#5d6a7a;--card:#fff;--land:#c9d3df;--sea:#e8eef5}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Noto Sans TC",sans-serif;padding:16px;max-width:720px;margin:auto}
 h1{font-size:20px;margin:8px 0 12px}.box{background:var(--card);border-radius:12px;padding:12px 14px;margin:10px 0}
 .row{display:flex;justify-content:space-between;gap:8px;align-items:center}.mut{color:var(--mut);font-size:13px}
@@ -12,19 +12,42 @@ h1{font-size:20px;margin:8px 0 12px}.box{background:var(--card);border-radius:12
 .bar{height:6px;background:rgba(128,128,128,.25);border-radius:9px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
 input,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:var(--card);color:var(--fg)}
 button{cursor:pointer}.warn{color:var(--run)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(76,195,138,.18);color:var(--ok);border:1px solid rgba(76,195,138,.4)}
+.chip.nc{opacity:.6}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+#map{width:100%;height:auto;display:block;background:var(--sea);border-radius:8px;touch-action:manipulation;cursor:crosshair}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
+#addf{display:none;margin-top:10px}#addf .row{margin-top:6px}
 </style></head><body>
 <h1>城市資料進度</h1>
 <div id="login" class="box"><div class="mut" style="margin-bottom:8px">輸入管理密碼（ADMIN_KEY）。只存在這個分頁，關掉就清除。</div>
 <div class="row"><input id="k" type="password" placeholder="ADMIN_KEY" style="flex:1"><button id="go">查看</button></div></div>
 <div id="out"></div>
+<div id="mapbox" class="box" style="display:none">
+  <div class="row"><b>世界地圖</b><span class="mut">點空白處可新增城市</span></div>
+  <svg id="map" viewBox="0 0 360 180" preserveAspectRatio="xMidYMid meet">
+    <g id="land"></g><g id="mk"></g><g id="pin"></g>
+  </svg>
+  <div class="legend mut"><span style="--c:var(--ok)">已更新</span><span style="--c:var(--run)">建置中</span><span style="--c:var(--q)">排隊</span><span style="--c:var(--no)">未排入</span></div>
+  <div id="nocoord" class="mut" style="margin-top:6px"></div>
+  <div id="addf">
+    <div class="mut" id="coords"></div>
+    <div class="row"><input id="cname" placeholder="城市名稱（例：Lisbon）" style="flex:1"><button id="cadd">加入佇列</button></div>
+    <div class="mut" id="amsg" style="margin-top:6px"></div>
+  </div>
+</div>
 <script>
 const API='https://now-city-api.vivkersatin.workers.dev';
 const $=id=>document.getElementById(id);
 const L={done:'已更新（真實底圖）',building:'建置中',queued:'排隊中',none:'舊版／未排入'};
-let timer;
+const COL={done:'var(--ok)',building:'var(--run)',queued:'var(--q)',none:'var(--no)'};
+const NS='http://www.w3.org/2000/svg';
+let timer,picked=null,lastCities=[];
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function key(){let k='';try{k=sessionStorage.getItem('rk')||''}catch(e){}return k}
 async function load(){
-  let k='';try{k=sessionStorage.getItem('rk')||''}catch(e){}
+  const k=key();
   if(!k){$('login').style.display='';return}
   try{
     const r=await fetch(API+'/ring-status',{headers:{'X-Admin-Key':k}});
@@ -35,7 +58,7 @@ async function load(){
 }
 function card(c){
   return `<div class="box"><div class="row"><div><b>${esc(c.name)}</b> <span class="mut">${esc(c.id)}${c.hand?'・手繪核心':'・AI 組裝'}</span></div><span class="tag ${c.state}">${L[c.state]}</span></div>
-  <div class="mut">${c.state==='done'?'粗格＋細格都完成':esc(c.stage||(c.state==='none'?'尚未開始':'等待中'))}</div>
+  <div class="mut">${esc(c.stage||(c.state==='none'?'尚未開始':'等待中'))}</div>
   <div class="bar"><i style="width:${c.pct}%"></i></div></div>`;
 }
 function dur(ms){ const h=ms/3600000; if(h<1) return Math.max(1,Math.round(ms/60000))+' 分鐘'; if(h<48) return (h<10?h.toFixed(1):Math.round(h))+' 小時'; return (h/24).toFixed(1)+' 天'; }
@@ -45,6 +68,10 @@ function etaLine(e){
   return `<div class="mut">預估：${e.curMs==null?'':`目前這座約 ${dur(e.curMs)}後完成（${at(e.curMs)}）・`}平均每座約 ${dur(e.perCityMs)}</div>
   <div class="mut">全部（含等待的 ${e.waiting} 座，最多）約 ${dur(e.allMs)}後（${at(e.allMs)}）${e.basis==='live'?'':'・速度取自前幾座'}</div>`;
 }
+function ll(c){
+  const la=c.lat??c.latitude, lo=c.lon??c.lng??c.longitude;
+  return (typeof la==='number'&&typeof lo==='number')?[la,lo]:null;
+}
 function render(d){
   const sp=d.stop||{};let st='';
   if(!d.auto)st='背景建置已關閉（RING_AUTO=0）';
@@ -52,13 +79,78 @@ function render(d){
   else st=`運作中（已碰到額度上限 ${sp.hits||0}/${d.maxHits} 次）`;
   const order={building:0,queued:1,none:2,done:3};
   const cs=d.cities.slice().sort((a,b)=>order[a.state]-order[b.state]);
+  lastCities=cs;
   const n={};cs.forEach(c=>n[c.state]=(n[c.state]||0)+1);
+  const done=cs.filter(c=>c.state==='done'), rest=cs.filter(c=>c.state!=='done');
+  const doneBox=done.length?`<div class="box"><details><summary><div class="row"><b>已更新 ${done.length} 座</b><span class="tag done">粗格＋細格完成</span></div>
+    <div class="chips">${done.map(c=>`<span class="chip">${esc(c.name)}</span>`).join('')}</div></summary>
+    <div class="mut" style="margin-top:8px">${done.map(c=>esc(c.id)+(c.hand?'（手繪）':'')).join('、')}</div></details></div>`:'';
   $('out').innerHTML=`<div class="box"><div class="row"><b>背景建置</b><span class="mut">${esc(d.today)}（UTC）</span></div>
     <div>${st}</div><div class="mut">今日已用 ${d.used}/${d.cap} 步・佇列 ${d.queue.length} 座・已更新 ${n.done||0}・建置中 ${n.building||0}・排隊 ${n.queued||0}</div>
     ${etaLine(d.eta)}
-    ${d.notEnqueued?`<div class="mut">另有 ${d.notEnqueued} 座 AI 城市等待排入（佇列空了才會自動補進來，一次最多 6 座）</div>`:''}${d.terrainSkipped?`<div class="mut">${d.terrainSkipped} 座已是地形版，不需要真實底圖</div>`:''}</div>`+cs.map(card).join('')+'<div class="mut" style="text-align:center;margin:12px">每 60 秒自動更新</div>';
+    ${d.notEnqueued?`<div class="mut">另有 ${d.notEnqueued} 座 AI 城市等待排入（佇列空了才會自動補進來，一次最多 6 座）</div>`:''}${d.terrainSkipped?`<div class="mut">${d.terrainSkipped} 座已是地形版，不需要真實底圖</div>`:''}</div>`
+    +rest.map(card).join('')+doneBox+'<div class="mut" style="text-align:center;margin:12px">每 60 秒自動更新</div>';
+  $('mapbox').style.display='';
+  drawMarkers();
 }
+function drawMarkers(){
+  const g=$('mk');g.innerHTML='';let nc=[];
+  lastCities.forEach(c=>{
+    const p=ll(c);if(!p){nc.push(c.name);return}
+    const x=p[1]+180,y=90-p[0];
+    const el=document.createElementNS(NS,'circle');
+    el.setAttribute('cx',x);el.setAttribute('cy',y);el.setAttribute('r',c.state==='done'?1.6:2.2);
+    el.setAttribute('fill',COL[c.state]);el.setAttribute('stroke','#000');el.setAttribute('stroke-opacity','.4');el.setAttribute('stroke-width','.4');
+    const t=document.createElementNS(NS,'title');t.textContent=c.name+'・'+L[c.state];el.appendChild(t);g.appendChild(el);
+  });
+  $('nocoord').textContent=nc.length?`${nc.length} 座沒有座標，地圖上不顯示：${nc.join('、')}`:'';
+}
+function ring(r){return r.map((p,i)=>(i?'L':'M')+(p[0]+180).toFixed(2)+' '+(90-p[1]).toFixed(2)).join('')+'Z'}
+function geoPath(f){
+  let d='';
+  (f.features||[f]).forEach(ft=>{const g=ft.geometry||ft;
+    if(g.type==='Polygon')g.coordinates.forEach(r=>d+=ring(r));
+    else if(g.type==='MultiPolygon')g.coordinates.forEach(p=>p.forEach(r=>d+=ring(r)));});
+  return d;
+}
+async function loadLand(){
+  try{
+    const [t,w]=await Promise.all([
+      import('https://cdn.jsdelivr.net/npm/topojson-client@3/+esm'),
+      fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json').then(r=>r.json())]);
+    const geo=t.feature(w,w.objects.land);
+    const p=document.createElementNS(NS,'path');
+    p.setAttribute('d',geoPath(geo));p.setAttribute('fill','var(--land)');p.setAttribute('stroke','none');
+    $('land').appendChild(p);
+  }catch(e){$('nocoord').textContent='底圖載入失敗（仍可點擊新增）：'+e.message}
+}
+$('map').addEventListener('click',ev=>{
+  const s=$('map'),pt=s.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;
+  const q=pt.matrixTransform(s.getScreenCTM().inverse());
+  const lon=+(q.x-180).toFixed(3),lat=+(90-q.y).toFixed(3);
+  if(lat<-90||lat>90||lon<-180||lon>180)return;
+  picked={lat,lon};
+  const g=$('pin');g.innerHTML='';
+  const c=document.createElementNS(NS,'circle');c.setAttribute('cx',q.x);c.setAttribute('cy',q.y);c.setAttribute('r',2.6);
+  c.setAttribute('fill','none');c.setAttribute('stroke','#ff5a5f');c.setAttribute('stroke-width','.9');g.appendChild(c);
+  $('addf').style.display='block';$('coords').textContent=`選取位置：緯度 ${lat}・經度 ${lon}`;$('amsg').textContent='';
+  $('cname').focus();
+});
+$('cadd').onclick=async()=>{
+  const name=$('cname').value.trim();
+  if(!picked||!name){$('amsg').textContent='請先點地圖並輸入城市名稱';return}
+  const id=name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('city-'+Date.now());
+  $('amsg').textContent='送出中…';
+  try{
+    const r=await fetch(API+'/ring-add',{method:'POST',headers:{'X-Admin-Key':key(),'Content-Type':'application/json'},body:JSON.stringify({id,name,lat:picked.lat,lon:picked.lon})});
+    if(r.status===404)throw new Error('Worker 還沒有 /ring-add 端點');
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    $('amsg').textContent='已加入佇列：'+name;$('cname').value='';$('pin').innerHTML='';picked=null;$('addf').style.display='none';load();
+  }catch(e){
+    $('amsg').innerHTML='<span class="warn">'+esc(e.message)+'</span>　備用資料：<code>'+esc(JSON.stringify({id,name,lat:picked.lat,lon:picked.lon}))+'</code>';
+  }
+};
 $('go').onclick=()=>{try{sessionStorage.setItem('rk',$('k').value.trim())}catch(e){}load()};
 $('k').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
-load();timer=setInterval(load,60000);
+loadLand();load();timer=setInterval(load,60000);
 </script></body></html>
