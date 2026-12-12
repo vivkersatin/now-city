@@ -645,7 +645,7 @@ const NAME = {zombie:'殭屍入侵', meteor:'隕石轟炸', godzilla:'哥吉拉'
 let zombies = [], meteors = [], godz = null, beam = null, sage = null, shield = null;
 let sageT = 0, glow = 0, glowTo = 0, boomBase = 0, boomCol = 0xff8a30, boomPos = new THREE.Vector3(0,6,0);
 let anyCast = false, idleT = 0, script = null, maxPct = 0, zk = 0, envKeyNow = '';
-let play = null; const joy = {x:0,y:0}, inp = {fire:false, spin:false}, keys = {};
+let play = null, rim = null, muzzle = null; const joy = {x:0,y:0}, inp = {fire:false, spin:false}, keys = {};
 const dummyV = new THREE.Vector3(), _a = new THREE.Vector3();
 const shieldOn = () => !!shield && shield.t > 1 && shield.t < shield.dur - 1;
 const bump = (c,p,v) => { if(v > boomBase){ boomBase = v; boomCol = c; boomPos.copy(p); } };
@@ -654,7 +654,7 @@ function clearFX(){
   while(dyn.children.length) dyn.remove(dyn.children[0]);
   rings.length = 0; scorches.length = 0; fires.length = 0; killParticles(); killDebris();
   zombies = []; meteors = []; godz = null; beam = null; sage = null; shield = null;
-  play = null; inp.fire = inp.spin = false; document.body.classList.remove('playing'); $('pad').hidden = true; $('result').hidden = true;
+  play = null; rim = null; muzzle = null; inp.fire = inp.spin = false; document.body.classList.remove('playing'); $('pad').hidden = true; $('result').hidden = true;
   for(const k in FXS) FXS[k] = null;
   shakeAmt = 0; boom.intensity = 0; boomBase = 0; anyCast = false; idleT = 0; script = null; envKeyNow = ''; zk = 0; maxPct = 0;
   resetUnits(); dayEnv(); starTo = 0; glowTo = 0; winMat.emissiveIntensity = 0;
@@ -922,16 +922,23 @@ const readBest = () => { try{ return +localStorage.getItem(bestKey) || 0; }catch
 const saveBest = v => { try{ localStorage.setItem(bestKey, String(v)); }catch(e){} };
 function stomp(x,z){
   shakeAmt = Math.max(shakeAmt,.22);
-  for(let i=0;i<5;i++) emit(false, x+rand(.4), .1, z+rand(.4), rand(1), rand(.3,1), rand(1), .4, 1.6, 1.3, 0xa89c88, .6, 0, 1);
-  shock(x,z,1.5,0xe0e0d0,.45); destroyAt(x,z,2.0,1.15,{style:'burn'});
+  for(let i=0;i<9;i++){ const a = Math.random()*6.283, v = rand(1.6,3.2); emit(false, x, .15, z, Math.cos(a)*v, rand(.3,1.1), Math.sin(a)*v, .5, 2.3, 1.5, 0xb4a890, .65, 0, 1.8); }
+  for(let i=0;i<5;i++) chunk(x+rand(.3),.2,z+rand(.3), rand(2.4), rand(2.5,5), rand(2.4), .06+Math.random()*.12, pick([0x5a4a3a,0x8a7a68,0x3a3a40]), 1.6);
+  emit(true, x,.25,z, 0,.4,0, 1.2,.2,.25, 0xffe0a0, .8);
+  shock(x,z,2.4,0xf0e4c8,.5); shock(x,z,1.4,0xffffff,.3);
+  if(play) bump(0xffc070, dummyV.set(x,.6,z), 5);
+  destroyAt(x,z,2.0,1.15,{style:'burn'});
 }
 function startPlay(){
   clearFX();
   anyCast = true; idleT = 0; document.body.classList.add('dark','playing'); controls.autoRotate = false; camAuto = false;
-  godz = buildGodzilla(); const g = godz.g; g.scale.setScalar(.62); g.position.set(-16.5,0,0); g.rotation.set(0,Math.PI/2,0); dyn.add(g);
+  godz = buildGodzilla(); const g = godz.g; g.scale.setScalar(.8); g.position.set(-16.5,0,0); g.rotation.set(0,Math.PI/2,0); dyn.add(g);
   beam = makeBeam();
+  godz.skin.emissive.set(0x2a5a48); godz.skin.emissiveIntensity = .45; godz.skin.color.set(0x56705e);
+  rim = new THREE.PointLight(0x6fe0ff, 26, 15, 1.4); dyn.add(rim);
+  muzzle = new THREE.Sprite(new THREE.SpriteMaterial({map:sprTex, color:0xbff6ff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0})); dyn.add(muzzle);
   play = {t:0, hd:Math.PI/2, ph:0, step:0, en:100, lock:false, spin:0, spinCd:0, tm:0, tm2:0, tm3:0, over:false, mag:0};
-  setEnv(0x0a1424,0x35609a,.85,0x7fb2ff,1.1,.011); starTo = .5;
+  setEnv(0x0e1c30,0x4a78b8,1.1,0x9cc4ff,1.5,.009); starTo = .5;
   const mob = innerWidth < 600; controls.target.set(-16.5,1.2,0); camera.position.set(-16.5+(mob?28:20), mob?31:23, mob?33:25);
   $('pad').hidden = false; $('result').hidden = true; $('barWrap').classList.add('active'); syncButtons();
 }
@@ -977,8 +984,11 @@ function playUpdate(dt){
     if(spinning){
       P.spin += dt/.8; const e = Math.min(1,P.spin), ee = e*e*(3-2*e); g.rotation.y = P.hd + Math.PI*2*ee;
       P.tm3 -= dt; if(P.tm3 <= 0){ P.tm3 = .07; const a = g.rotation.y + Math.PI, tx = g.position.x + Math.sin(a)*1.9, tz = g.position.z + Math.cos(a)*1.9;
-        shakeAmt = Math.max(shakeAmt,.2); shock(tx,tz,1.1,0xe8e0c8,.35); destroyAt(tx,tz,2.2,1.4,{style:'burn'});
-        for(let i=0;i<3;i++) emit(false, tx+rand(.4), .2, tz+rand(.4), rand(1.4), rand(.4,1.2), rand(1.4), .4, 1.5, 1, 0xa89c88, .6, 0, 1); }
+        shakeAmt = Math.max(shakeAmt,.3); shock(tx,tz,1.8,0xfff0d0,.4); shock(g.position.x,g.position.z,3.4+P.spin*1.2,0xffd9a0,.5,.12); destroyAt(tx,tz,2.4,1.45,{style:'burn'});
+        const tx2 = g.position.x + Math.sin(a)*3.4, tz2 = g.position.z + Math.cos(a)*3.4;
+        for(let i=0;i<6;i++) emit(false, tx2+rand(.5), .2, tz2+rand(.5), Math.cos(a)*rand(2,4), rand(.4,1.4), -Math.sin(a)*rand(2,4), .5, 2, 1.1, 0xb4a890, .6, 0, 1.4);
+        for(let i=0;i<8;i++) emit(true, mathLerp(g.position.x,tx2,i/7)+rand(.2), .5+rand(.3), mathLerp(g.position.z,tz2,i/7)+rand(.2), 0,.2,0, .9,.1,.3, 0xfff1c8, .85);
+        for(let i=0;i<3;i++) chunk(tx2+rand(.4),.5,tz2+rand(.4), rand(3), rand(3,6), rand(3), .1+Math.random()*.12, pick([0x5a4a3a,0x8a7a68]), 1.6); }
       if(e >= 1){ P.spin = 0; g.rotation.y = P.hd; }
     } else g.rotation.y = P.hd;
     // 原子吐息：按住噴射，掃動的光束打在前方
@@ -988,12 +998,19 @@ function playUpdate(dt){
     if(firing){
       const da = P.hd + Math.sin(P.t*5)*.5, tx = g.position.x + Math.sin(da)*7.5, tz = g.position.z + Math.cos(da)*7.5;
       dummyV.set(tx,.25,tz); const len = dummyV.clone().sub(mouth).length();
-      beam.visible = true; beam.position.copy(mouth); beam.lookAt(dummyV); const pw = 1+Math.sin(P.t*40)*.12; beam.scale.set(pw,pw,len);
-      shakeAmt = Math.max(shakeAmt,.2); bump(0x66ddff, dummyV, 8); glowTo = Math.max(glowTo,.4);
-      P.tm -= dt; P.tm2 -= dt;
-      if(P.tm <= 0){ P.tm = .11; explode(tx+rand(.4),tz+rand(.4),.62,{cold:true}); destroyAt(tx,tz,2.6,1.3,{style:'burn'}); }
-      if(P.tm2 <= 0){ P.tm2 = .03; const f = Math.random(); emit(true, mathLerp(mouth.x,tx,f)+rand(.3), mathLerp(mouth.y,.25,f)+rand(.3), mathLerp(mouth.z,tz,f)+rand(.3), rand(.5),rand(.5),rand(.5), .35,.05,.5, 0xaaf0ff, .9); }
-    } else beam.visible = false;
+      beam.visible = true; beam.position.copy(mouth); beam.lookAt(dummyV); const pw = 1.55+Math.sin(P.t*40)*.2+Math.sin(P.t*17)*.12; beam.scale.set(pw,pw,len);
+      beamMat1.opacity = .95; beamMat2.opacity = .55+Math.sin(P.t*30)*.15;
+      muzzle.position.copy(mouth); muzzle.scale.setScalar(2.6+Math.sin(P.t*35)*.5); muzzle.material.opacity = .95;
+      shakeAmt = Math.max(shakeAmt,.26); bump(0x8fe8ff, dummyV, 14); glowTo = Math.max(glowTo,.5);
+      P.tm -= dt; P.tm2 -= dt; P.tm4 = (P.tm4||0) - dt;
+      if(P.tm <= 0){ P.tm = .1; explode(tx+rand(.5),tz+rand(.5),.85,{cold:true}); destroyAt(tx,tz,2.8,1.35,{style:'burn'});
+        emit(true, tx,.5,tz, 0,.6,0, 2.6,4.2,.35, 0xffffff, .9);
+        for(let i=0;i<3;i++) emit(true, tx+rand(.5), .3, tz+rand(.5), rand(1.2), rand(2,4), rand(1.2), .9, .1, .7, pick([0xff9a2a,0xffd36a]), .9, 4, .5); }
+      if(P.tm4 <= 0){ P.tm4 = .45; addFire(tx+rand(.8),tz+rand(.8),1.3,8); emit(false, tx,.5,tz, rand(.4)+.3,rand(1.6,2.6),rand(.4), .8,3.2,3.2, 0x2c2826, .6, 0, .25); }
+      if(P.tm2 <= 0){ P.tm2 = .02; for(let k=0;k<2;k++){ const f = Math.random();
+        emit(true, mathLerp(mouth.x,tx,f)+rand(.25), mathLerp(mouth.y,.25,f)+rand(.25), mathLerp(mouth.z,tz,f)+rand(.25), rand(.8),rand(.8),rand(.8), .5,.05,.45, pick([0xaaf0ff,0xffffff,0x6fd8ff]), .9); } }
+    } else { beam.visible = false; if(muzzle) muzzle.material.opacity = 0; }
+    if(rim){ rim.position.set(g.position.x, 3.2, g.position.z); rim.intensity = firing ? 60 : 26; }
     $('fireBtn').classList.toggle('on', firing);
     // 鏡頭跟隨（仍可自己旋轉、縮放）
     const k = 1-Math.exp(-dt*4), nx = mathLerp(controls.target.x, g.position.x, k), nz = mathLerp(controls.target.z, g.position.z, k);
