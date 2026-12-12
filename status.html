@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>城市資料進度</title>
 <style>
-:root{--bg:#10141a;--fg:#e8edf3;--mut:#8b97a6;--card:#1a212b;--ok:#4cc38a;--run:#f2b84b;--q:#6aa7ff;--no:#6b7685;--land:#2b3645;--sea:#141b24}
+:root{--tr:#2fb7b0;--bg:#10141a;--fg:#e8edf3;--mut:#8b97a6;--card:#1a212b;--ok:#4cc38a;--run:#f2b84b;--q:#6aa7ff;--no:#6b7685;--land:#2b3645;--sea:#141b24}
 @media(prefers-color-scheme:light){:root{--bg:#f4f6f9;--fg:#1b2330;--mut:#5d6a7a;--card:#fff;--land:#c9d3df;--sea:#e8eef5}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Noto Sans TC",sans-serif;padding:16px;max-width:720px;margin:auto}
 h1{font-size:20px;margin:8px 0 12px}.box{background:var(--card);border-radius:12px;padding:12px 14px;margin:10px 0}
@@ -16,7 +16,9 @@ button{cursor:pointer}.warn{color:var(--run)}
 .chip{font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(76,195,138,.18);color:var(--ok);border:1px solid rgba(76,195,138,.4)}
 .chip.nc{opacity:.6}
 summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
-#map{width:100%;height:auto;display:block;background:var(--sea);border-radius:8px;touch-action:manipulation;cursor:crosshair}
+#map{width:100%;height:auto;display:block;background:var(--sea);border-radius:8px;touch-action:none;cursor:crosshair;user-select:none}
+.mapw{position:relative}.zb{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px}
+.zb button{width:34px;height:34px;padding:0;font-size:18px;line-height:1;opacity:.92}
 .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
 #addf{display:none;margin-top:10px}#addf .row{margin-top:6px}
 </style></head><body>
@@ -26,10 +28,14 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 <div id="out"></div>
 <div id="mapbox" class="box" style="display:none">
   <div class="row"><b>世界地圖</b><span class="mut">點空白處可新增城市</span></div>
+  <div class="mapw">
   <svg id="map" viewBox="0 0 360 180" preserveAspectRatio="xMidYMid meet">
     <g id="land"></g><g id="mk"></g><g id="pin"></g>
   </svg>
-  <div class="legend mut"><span style="--c:var(--ok)">已更新</span><span style="--c:var(--run)">建置中</span><span style="--c:var(--q)">排隊</span><span style="--c:var(--no)">未排入</span><span style="--c:transparent;--b:1">○ 尚未觸發</span></div>
+  <div class="zb"><button id="zin" title="放大">+</button><button id="zout" title="縮小">−</button><button id="zrst" title="重設">⌂</button></div>
+  </div>
+  <div class="mut" style="margin-top:6px">滾輪／雙指縮放，拖曳平移；放大後再點會比較準。</div>
+  <div class="legend mut"><span style="--c:var(--tr)">地形版完成</span><span style="--c:var(--ok)">已更新</span><span style="--c:var(--run)">建置中</span><span style="--c:var(--q)">排隊</span><span style="--c:var(--no)">未排入</span><span style="--c:transparent;--b:1">○ 尚未觸發</span></div>
   <div id="nocoord" class="mut" style="margin-top:6px"></div>
   <div id="addf">
     <div class="mut" id="coords"></div>
@@ -93,20 +99,57 @@ function render(d){
   $('mapbox').style.display='';
   drawMarkers();
 }
+/* ---- 縮放／平移：改 viewBox ---- */
+const V={x:0,y:0,w:360};
+const zoomOf=()=>360/V.w;
+function applyView(){
+  V.w=Math.min(360,Math.max(12,V.w));const h=V.w/2;
+  V.x=Math.min(360-V.w,Math.max(0,V.x));V.y=Math.min(180-h,Math.max(0,V.y));
+  $('map').setAttribute('viewBox',`${V.x} ${V.y} ${V.w} ${h}`);drawMarkers();
+}
+function zoomAt(f,cx,cy){            // cx,cy 為地圖座標；f>1 放大
+  const nw=Math.min(360,Math.max(12,V.w/f)),k=nw/V.w;
+  V.x=cx-(cx-V.x)*k;V.y=cy-(cy-V.y)*k;V.w=nw;applyView();
+}
+function toMap(cx,cy){const s=$('map'),pt=s.createSVGPoint();pt.x=cx;pt.y=cy;const q=pt.matrixTransform(s.getScreenCTM().inverse());return q}
+$('zin').onclick=()=>zoomAt(1.6,V.x+V.w/2,V.y+V.w/4);
+$('zout').onclick=()=>zoomAt(1/1.6,V.x+V.w/2,V.y+V.w/4);
+$('zrst').onclick=()=>{V.x=0;V.y=0;V.w=360;applyView()};
+$('map').addEventListener('wheel',e=>{e.preventDefault();const q=toMap(e.clientX,e.clientY);zoomAt(e.deltaY<0?1.25:1/1.25,q.x,q.y)},{passive:false});
+const ptrs=new Map();let moved=false,pinch0=null,drag=0;
+$('map').addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;pinch0=null;drag=0;});
+$('map').addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p)return;
+  const px=p.x,py=p.y;p.x=e.clientX;p.y=e.clientY;
+  const r=$('map').getBoundingClientRect(),scale=V.w/r.width;
+  if(ptrs.size===1){
+    drag+=Math.abs(e.clientX-px)+Math.abs(e.clientY-py);
+    if(drag<6)return;                       // 小抖動視為點擊，不平移
+    moved=true;
+    V.x-=(e.clientX-px)*scale;V.y-=(e.clientY-py)*scale;
+    applyView();
+  }else if(ptrs.size===2){
+    moved=true;const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(pinch0){const q=toMap((a.x+b.x)/2,(a.y+b.y)/2);zoomAt(d/pinch0,q.x,q.y)}
+    pinch0=d;
+  }
+});
+['pointerup','pointercancel','pointerleave'].forEach(t=>$('map').addEventListener(t,e=>{ptrs.delete(e.pointerId);pinch0=null}));
 function drawMarkers(){
-  const g=$('mk');g.innerHTML='';let nc=[];
+  const g=$('mk');g.innerHTML='';let nc=[];const z=zoomOf(),k=1/Math.sqrt(z),sw=.4/Math.sqrt(z);
   lastCand.forEach(c=>{
     const el=document.createElementNS(NS,'circle');
-    el.setAttribute('cx',c.lon+180);el.setAttribute('cy',90-c.lat);el.setAttribute('r',1.3);
-    el.setAttribute('fill','none');el.setAttribute('stroke','var(--mut)');el.setAttribute('stroke-width','.4');
-    const t=document.createElementNS(NS,'title');t.textContent=c.name+'・尚未觸發（點一下選取）';el.appendChild(t);g.appendChild(el);
+    el.setAttribute('cx',c.lon+180);el.setAttribute('cy',90-c.lat);el.setAttribute('r',(c.built?1.3:1.3)*k);
+    if(c.built){el.setAttribute('fill','var(--tr)');el.setAttribute('stroke','none')}
+    else{el.setAttribute('fill','none');el.setAttribute('stroke','var(--mut)');el.setAttribute('stroke-width',sw)}
+    const t=document.createElementNS(NS,'title');t.textContent=c.name+(c.built?'・地形版已完成':'・尚未觸發（點一下選取）');el.appendChild(t);g.appendChild(el);
   });
   lastCities.forEach(c=>{
     const p=ll(c);if(!p){nc.push(c.name);return}
     const x=p[1]+180,y=90-p[0];
     const el=document.createElementNS(NS,'circle');
-    el.setAttribute('cx',x);el.setAttribute('cy',y);el.setAttribute('r',c.state==='done'?1.6:2.2);
-    el.setAttribute('fill',COL[c.state]);el.setAttribute('stroke','#000');el.setAttribute('stroke-opacity','.4');el.setAttribute('stroke-width','.4');
+    el.setAttribute('cx',x);el.setAttribute('cy',y);el.setAttribute('r',(c.state==='done'?1.7:2.3)*k);
+    el.setAttribute('fill',COL[c.state]);el.setAttribute('stroke','#000');el.setAttribute('stroke-opacity','.5');el.setAttribute('stroke-width',sw);
     const t=document.createElementNS(NS,'title');t.textContent=c.name+'・'+L[c.state];el.appendChild(t);g.appendChild(el);
   });
   $('nocoord').textContent=nc.length?`${nc.length} 座沒有座標，地圖上不顯示：${nc.join('、')}`:'';
@@ -131,18 +174,22 @@ async function loadLand(){
   }catch(e){$('nocoord').textContent='底圖載入失敗（仍可點擊新增）：'+e.message}
 }
 $('map').addEventListener('click',ev=>{
-  const s=$('map'),pt=s.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;
-  const q=pt.matrixTransform(s.getScreenCTM().inverse());
+  if(moved){moved=false;return}
+  const q=toMap(ev.clientX,ev.clientY);
   let lon=+(q.x-180).toFixed(3),lat=+(90-q.y).toFixed(3);
   if(lat<-90||lat>90||lon<-180||lon>180)return;
   picked={lat,lon};
-  let best=null,bd=3;                                  // 點在候選城市附近（約 3 度內）就直接選它
+  let best=null,bd=Math.max(.4,3/zoomOf());            // 點在候選城市附近（放大後範圍變小）就直接選它
   lastCand.forEach(c=>{const dd=Math.hypot(c.lon-lon,c.lat-lat);if(dd<bd){bd=dd;best=c}});
+  if(best&&best.built){
+    picked=null;$('pin').innerHTML='';$('addf').style.display='block';$('coords').textContent=best.name;
+    $('cname').value='';$('amsg').textContent='這座已是地形版，不需要真實底圖。';return;
+  }
   if(best){picked={lat:best.lat,lon:best.lon,country:best.cc};lat=best.lat;lon=best.lon;q.x=lon+180;q.y=90-lat;$('cname').value=best.name}
   else $('cname').value='';
   const g=$('pin');g.innerHTML='';
-  const c=document.createElementNS(NS,'circle');c.setAttribute('cx',q.x);c.setAttribute('cy',q.y);c.setAttribute('r',2.6);
-  c.setAttribute('fill','none');c.setAttribute('stroke','#ff5a5f');c.setAttribute('stroke-width','.9');g.appendChild(c);
+  const c=document.createElementNS(NS,'circle');c.setAttribute('cx',q.x);c.setAttribute('cy',q.y);c.setAttribute('r',2.6/Math.sqrt(zoomOf()));
+  c.setAttribute('fill','none');c.setAttribute('stroke','#ff5a5f');c.setAttribute('stroke-width',.9/Math.sqrt(zoomOf()));g.appendChild(c);
   $('addf').style.display='block';$('coords').textContent=`選取位置：緯度 ${lat}・經度 ${lon}`;$('amsg').textContent='';
   $('cname').focus();
 });
