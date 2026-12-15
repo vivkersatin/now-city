@@ -1,5 +1,11 @@
 # 此刻：時間、地點、天氣＋3D 微縮城市
 
+> **Now City** — a 3D miniature city that shows the current time, place and weather. Covers all 22 counties/cities in Taiwan plus ~130 world cities and 29 landmarks, rendered live with Three.js. Pure HTML/JS, no build step. Live demo: https://vivkersatin.github.io/now-city/
+>
+> **Features:** real-time sky color by sun altitude, weather with feels-like temperature / humidity / UV / AQI, sunrise & sunset city jumper, 3-day forecast, favorite places, disaster simulators, PWA offline support, iPhone Scriptable widget.
+>
+> **License:** MIT (see [LICENSE](LICENSE)).
+
 手機網頁，顯示現在的時間、所在地、天氣，以及一座會動的 3D 等角微縮城市（Three.js）。
 天氣、時間、白天黑夜、日出日落的天色都會反映在畫面上。網址：https://vivkersatin.github.io/now-city/
 
