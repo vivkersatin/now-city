@@ -93,7 +93,7 @@ body.show3d #fx{display:none}
   </header>
   <div id="stage"><img id="city" alt="城市微縮模型"><div id="view" role="group" aria-label="顯示模式"><button type="button" data-v="2d" aria-pressed="true">2D</button><button type="button" data-v="3d" aria-pressed="false">3D</button></div></div>
   <script>/* 首屏加速：馬上放上次所在縣市的圖（沒有就放通用圖），不等定位完成 */
-  (function(){var s="img/generic.webp";try{var k=localStorage.getItem("now-last");if(k&&/^[a-z]{3,12}$/.test(k))s=k==="taipei"?"img/taipei-2d.webp":"img/"+k+".webp";}catch(e){}document.getElementById("city").src=s;})();</script>
+  (function(){var s="img/generic.webp";try{var k=localStorage.getItem("now-last");if(k&&/^[a-z]{3,12}$/.test(k))s="img/"+k+"-2d.webp";}catch(e){}document.getElementById("city").src=s;})();</script>
   <footer>
     <div id="note"></div>
     <div id="sunrow"><button id="sunset" type="button">🌇 日落</button><button id="sunrise" type="button">🌅 日出</button><button id="back" type="button" hidden>📍 現在位置</button></div>
@@ -234,7 +234,7 @@ addEventListener('message', e=>{
   }
 });
 /* 有 2D 插圖的城市：預設顯示插圖，按右上角「3D」才載入 3D 模型（本次開啟期間記住選擇） */
-const ART2D = {taipei:'img/taipei-2d.webp'};
+const ART2D = Object.fromEntries(["taipei", "newtaipei", "taoyuan", "taichung", "tainan", "kaohsiung", "keelung", "hsinchucity", "hsinchu", "miaoli", "changhua", "nantou", "yunlin", "chiayicity", "chiayi", "pingtung", "yilan", "hualien", "taitung", "penghu", "kinmen", "lienchiang"].map(k=>[k,'img/'+k+'-2d.webp']));
 let view3d = false, curHand = null;
 function syncView(){ for(const b of document.querySelectorAll('#view button')) b.setAttribute('aria-pressed', String((b.dataset.v==='3d')===view3d)); }
 $('view').addEventListener('click', e=>{
@@ -244,7 +244,7 @@ $('view').addEventListener('click', e=>{
 });
 function showImage(src, ai, still=false){
   const key = src.startsWith('img/') ? src.slice(4,-5) : '';
-  $('stage').classList.toggle('has2d', !!ART2D[key==='taipei-2d' ? 'taipei' : key]); syncView();
+  $('stage').classList.toggle('has2d', !!ART2D[key.endsWith('-2d') ? key.slice(0,-3) : key]); syncView();
   use3D(!still && MODELS.has(key) ? key : null);
   const img = $('city');
   img.classList.toggle('ai', ai);
