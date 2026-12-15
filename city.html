@@ -33,6 +33,32 @@ html.embed,.embed body{height:100%;background:transparent}
 .embed button{font-size:12px;padding:4px 10px;color:#1f324a}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+/* 首屏加速：在 three.js 還在下載時，就先預載城市模組（連它 import 的 kit／terrain 一起）、three 本體，並先發出天氣與真實底圖（/ring）請求。
+   結果放在 window.__early，engine.js 開始執行時直接取用。只在「確定會用到」時預抓，避免白白多一次請求。 */
+(function(){
+  var q=new URLSearchParams(location.search), key=(q.get('c')||'taipei').replace(/[^a-z]/g,''), E=window.__early={};
+  function pre(u){ var l=document.createElement('link'); l.rel='modulepreload'; l.href=u; l.crossOrigin=''; document.head.append(l); }
+  pre('cities/'+key+'.js');
+  ['build/three.module.js','examples/jsm/controls/OrbitControls.js','examples/jsm/utils/BufferGeometryUtils.js'].forEach(function(u){ pre('https://cdn.jsdelivr.net/npm/three@0.170.0/'+u); });
+  var spec=null; if(key==='auto'){ try{ spec=JSON.parse(decodeURIComponent(location.hash.slice(1))); }catch(e){} }
+  function get(u){ return fetch(u).then(function(r){ return r.ok?r.json():null; }).catch(function(){ return null; }); }
+  if(spec && isFinite(spec.lat) && isFinite(spec.lon)){      // 自動組裝的城市：座標與時區就在網址裡
+    var tz=spec.tz||'Asia/Taipei';
+    E.wxKey=spec.lat+','+spec.lon+','+tz;
+    E.wx=get('https://api.open-meteo.com/v1/forecast?latitude='+spec.lat+'&longitude='+spec.lon+'&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone='+encodeURIComponent(tz));
+  }
+  var rp=q.get('ring'), want=true;
+  if(rp!==null) want=(+rp||0)>0;
+  else try{ var s=JSON.parse(localStorage.getItem('now-city-q')||'null'); if(s&&s.l>=1&&Date.now()-s.t<864e5) want=false; }catch(e){}
+  var id = !want ? null : key==='auto' ? (spec && spec.ring && !spec.terrain ? spec.ring : null) : ({taipei:1,taichung:1,tainan:1,kaohsiung:1})[key] ? key : null;
+  if(id){
+    E.ringId=id;
+    E.ring=fetch('https://now-city-api.vivkersatin.workers.dev/ring?c='+encodeURIComponent(id)+'&v=2',{signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined}).then(function(r){ return r.json(); });
+    E.ring.catch(function(){});
+  }
+})();
+</script>
 </head>
 <body>
 <header><h1></h1><div id="info">載入中…</div></header>

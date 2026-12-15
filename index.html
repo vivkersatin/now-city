@@ -11,6 +11,9 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="img/icon.png">
 <title>此刻</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://now-city-api.vivkersatin.workers.dev" crossorigin>
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <style>
 :root{--top:#b4cadd;--bottom:#dde7ef;--ink:#1f324a}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -88,7 +91,9 @@ body.show3d #fx{display:none}
     <button id="more" type="button" aria-expanded="false">更多 ▾</button> <button id="share" type="button" aria-label="分享圖片">📷 分享</button>
     <section id="panel" hidden></section>
   </header>
-  <div id="stage"><img id="city" src="img/generic.webp" alt="城市微縮模型"><div id="view" role="group" aria-label="顯示模式"><button type="button" data-v="2d" aria-pressed="true">2D</button><button type="button" data-v="3d" aria-pressed="false">3D</button></div></div>
+  <div id="stage"><img id="city" alt="城市微縮模型"><div id="view" role="group" aria-label="顯示模式"><button type="button" data-v="2d" aria-pressed="true">2D</button><button type="button" data-v="3d" aria-pressed="false">3D</button></div></div>
+  <script>/* 首屏加速：馬上放上次所在縣市的圖（沒有就放通用圖），不等定位完成 */
+  (function(){var s="img/generic.webp";try{var k=localStorage.getItem("now-last");if(k&&/^[a-z]{3,12}$/.test(k))s=k==="taipei"?"img/taipei-2d.webp":"img/"+k+".webp";}catch(e){}document.getElementById("city").src=s;})();</script>
   <footer>
     <div id="note"></div>
     <div id="sunrow"><button id="sunset" type="button">🌇 日落</button><button id="sunrise" type="button">🌅 日出</button><button id="back" type="button" hidden>📍 現在位置</button></div>
@@ -100,6 +105,7 @@ body.show3d #fx{display:none}
     <div id="credit">天氣 <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）· 地名 <a href="https://www.bigdatacloud.com/">BigDataCloud</a> · <a href="https://github.com/vivkersatin/now-city/issues/new" target="_blank" rel="noopener">給建議</a></div>
   </footer>
 </main>
+<script src="wear.js"></script>
 <script>
 'use strict';
 /* 從 iPhone 主畫面開啟時，CSS 的高度會少算狀態列，改用實際螢幕高度 */
@@ -130,24 +136,19 @@ const NAMES = {'台北':'TW-TPE','台中':'TW-TXG','台南':'TW-TNN','高雄':'T
 for(const c of TAIWAN) NAMES[c.name] = NAMES[c.name.replace(/臺/g,'台')] = c.code;
 const $ = id => document.getElementById(id);
 let picked = null, timeZone, here = null, weather = null, request = 0, fetchedAt = 0;
+let gpsCounty = null, gpsParams = null, compareFrom = null;   // 目前定位所在的縣市／國外城市 3D 參數；雙城對比模式下的「A 地點」
+const PERF = new URLSearchParams(location.search).has('perf');   // ?perf=1：在說明列顯示 3D 首屏花了幾毫秒，用來比較改版前後
 
 function tick(){
   const now = new Date(), tz = picked ? timeZone : undefined;
-  $('date').textContent = new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long',timeZone:tz}).format(now);
+  const ds = new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long',timeZone:tz}).format(now);
+  if($('date').textContent!==ds) $('date').textContent = ds;
   const t = Object.fromEntries(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:tz}).formatToParts(now).map(x=>[x.type,x.value]));
-  $('time').innerHTML = `${t.hour}:${t.minute}<small>${t.second}</small>`;
+  const ts = `${t.hour}:${t.minute}<small>${t.second}</small>`;
+  if(tick.last!==ts){ tick.last = ts; $('time').innerHTML = ts; }
 }
 
-function describe(code){
-  if(code===0) return ['☀️','晴','clear'];
-  if(code<=2) return ['🌤️','多雲時晴','partly'];
-  if(code===3) return ['☁️','陰天','cloudy'];
-  if(code===45||code===48) return ['🌫️','有霧','fog'];
-  if(code>=95) return ['⛈️','雷雨','rain'];
-  if((code>=71&&code<=77)||code===85||code===86) return ['🌨️','下雪','snow'];
-  if(code>=51) return ['🌧️','下雨','rain'];
-  return ['☁️','多雲','cloudy'];
-}
+const describe = NowWear.describe;   // 天氣碼說明：與小工具共用（wear.js）
 
 /* 依當地日出日落決定天色 */
 function phase(){
@@ -167,13 +168,12 @@ function glowOf(alt){
 }
 const hexMix = (a,b,k)=>{ const f=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)), x=f(a), y=f(b);
   return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*k).toString(16).padStart(2,'0')).join(''); };
-function paint(){
-  const kind = weather ? describe(weather.code)[2] : 'partly';
+/* 依太陽高度與天氣算出天色（頂／中／底三色）與日出日落的強度。主頁與雙城對比卡共用 */
+function skyColors(pos, kind, t, ph0){
   const grey = ['cloudy','rain','fog','snow'].includes(kind);
-  const pos = picked || here;
-  let g = 0, rising = false, ph = phase();
+  let g = 0, rising = false, ph = ph0, alt = null;
   if(pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lon)){
-    const t = Date.now(), a = sunAlt(pos.lat,pos.lon,t);
+    const a = alt = sunAlt(pos.lat,pos.lon,t);
     g = glowOf(a); rising = sunAlt(pos.lat,pos.lon,t+6e5) > a;
     ph = g>.12 ? (rising?'dawn':'dusk') : (a>0 ? 'day' : 'night');
   }
@@ -189,11 +189,16 @@ function paint(){
   let top, mid, bot;
   if(g>.02){
     const b = (rising || ph==='dawn' ? 'dawn' : 'dusk'), w = warm[b], k = Math.min(1,g*1.05);
-    const bb = base[(pos && sunAlt(pos.lat,pos.lon,Date.now())>0) ? 'day' : 'night'];
+    const bb = base[(alt!==null && alt>0) ? 'day' : 'night'];
     top = hexMix(bb[0],w[0],k); bot = hexMix(bb[1],w[2],k); mid = hexMix(hexMix(bb[0],bb[1],.5),w[1],k);
   }else{
     const c = base[ph==='night'?'night':'day']; top = c[0]; bot = c[1]; mid = hexMix(c[0],c[1],.5);
   }
+  return {top, mid, bot, g, rising, ph, grey};
+}
+function paint(){
+  const kind = weather ? describe(weather.code)[2] : 'partly';
+  const {top, mid, bot, g, rising, ph, grey} = skyColors(picked || here, kind, Date.now(), phase());
   const filter = g>.12 ? (rising ? 'sepia(.14) saturate(1.08) brightness(.99)' : 'sepia(.3) saturate(1.2) brightness(.92)')
     : {day:grey?'saturate(.82) brightness(.97)':'none', night:'brightness(.68) saturate(.85) hue-rotate(8deg)'}[ph==='night'?'night':'day'];
   const s = document.documentElement.style;
@@ -223,7 +228,8 @@ function use3D(key, hash=''){
 }
 addEventListener('message', e=>{
   if(frame && e.source===frame.contentWindow){
-    if(e.data==='3d-ready'){ $('stage').classList.add('is3d'); document.body.classList.add('show3d'); }
+    if(e.data==='3d-ready'){ $('stage').classList.add('is3d'); document.body.classList.add('show3d');
+      if(PERF){ const ms = Math.round(performance.now()); console.log('[perf] 3D 首屏', ms, 'ms'); document.title = '3D '+ms+'ms'; $('note').textContent = `⏱ 3D 首屏 ${ms} ms`; } }
     else if(e.data==='3d-lost'){ $('stage').classList.remove('is3d'); document.body.classList.remove('show3d'); }
   }
 });
@@ -283,6 +289,10 @@ async function model(params, name){
   use3D('auto:'+q, '#'+encodeURIComponent(JSON.stringify({...d.spec, name})));
   $('note').textContent = d.curated ? '' : 'AI 組裝，地標可能有誤';
 }
+/* 記住「上次定位到的縣市」：下次開啟馬上放它的圖、預先載入 3D，不必等定位與地名查詢（猜錯會自動換掉） */
+const LAST_KEY = 'now-last';
+function setLast(key){ try{ key ? localStorage.setItem(LAST_KEY, key) : localStorage.removeItem(LAST_KEY); }catch(e){} }
+function lastCounty(){ try{ const k = localStorage.getItem(LAST_KEY); return TAIWAN.find(c=>c.key===k) || null; }catch(e){ return null; } }
 /* 台灣縣市：優先用 Worker 準備的 24×24 地形版；取不到就退回手工 12×12 模型 */
 async function showCounty(c){
   const id = 'tw:'+c.key; artKey = id;
@@ -347,10 +357,7 @@ const AQI_COLOR = v=>v<=50?'#3cb371':v<=100?'#e6c200':v<=150?'#f08a24':v<=200?'#
 function renderInfo(){
   const box = $('info'); box.textContent = '';
   const w = weather; if(!w || !w.extra){ return; }
-  const x = w.extra, line = document.createElement('div'), bits = [];
-  if(Number.isFinite(x.feel)) bits.push(`體感 ${Math.round(x.feel)}°`);
-  if(Number.isFinite(x.hum)) bits.push(`溼度 ${Math.round(x.hum)}%`);
-  if(Number.isFinite(x.uv) && x.uv>=1) bits.push(`UV ${Math.round(x.uv)}`);
+  const x = w.extra, line = document.createElement('div'), bits = NowWear.bits(x);
   line.append(bits.join(' · '));
   if(Number.isFinite(x.aqi)){
     if(bits.length) line.append(' · ');
@@ -360,15 +367,30 @@ function renderInfo(){
   if(line.textContent) box.append(line);
   if(x.rain){ const r = document.createElement('div'); r.textContent = `🌧 ${x.rain}`; box.append(r); }
   if(x.tip){ const t = document.createElement('div'); t.textContent = x.tip; box.append(t); }
+  maybeWear();
 }
-function adviceFor(x){
-  if(!Number.isFinite(x.feel)) return '';
-  const f = x.feel, wear = f<14?'穿厚外套保暖':f<20?'帶件外套':f<28?'輕便衣物即可':'穿透氣衣物';
-  let t = (x.umbrella?'帶傘，':'今天')+wear;
-  if(x.uv>=6) t += '，記得防曬';
-  if(x.aqi>100) t += '，空氣不佳可戴口罩';
-  return t;
+/* ?wear=1（PWA 捷徑「體感穿衣」）：天氣一到就先跳出一張大字的穿衣卡，點一下收起，後面就是這個城市的 3D */
+let wearShown = !new URLSearchParams(location.search).has('wear');
+function maybeWear(){
+  const x = weather && weather.extra; if(wearShown || !x || !Number.isFinite(x.feel) || /定位中/.test($('place').textContent)) return;
+  wearShown = true;
+  const [icon,text] = describe(weather.code);
+  const o = document.createElement('div'); o.id = 'wearCard'; o.setAttribute('role','dialog'); o.setAttribute('aria-label','體感穿衣');
+  o.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(12,22,36,.45);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)';
+  const c = document.createElement('div');
+  c.style.cssText = 'width:min(86vw,340px);padding:26px 22px 20px;border-radius:26px;text-align:center;color:#1f324a;background:rgba(255,255,255,.93);box-shadow:0 12px 40px rgba(0,0,0,.28)';
+  const row = (t,css)=>{ const d = document.createElement('div'); d.textContent = t; d.style.cssText = css; c.append(d); };
+  row($('place').textContent||'', 'font-size:16px;font-weight:600;opacity:.75');
+  row(`${Math.round(x.feel)}°`, 'font-size:84px;font-weight:200;line-height:1.05;font-variant-numeric:tabular-nums');
+  row('體感溫度', 'font-size:13px;opacity:.6;margin-bottom:10px');
+  row(`${icon} ${text} ${Math.round(weather.temp)}°C`, 'font-size:17px');
+  row(NowWear.bits(x).slice(1).join(' · '), 'font-size:14px;opacity:.75;margin-top:4px');
+  row(x.tip||'', 'font-size:20px;font-weight:600;margin-top:16px;line-height:1.4');
+  row('點一下看 3D 城市', 'font-size:12px;opacity:.5;margin-top:18px');
+  o.append(c); o.onclick = ()=>{ o.remove(); try{ const u = new URL(location.href); u.searchParams.delete('wear'); history.replaceState(null,'',u); }catch(e){} };
+  document.body.append(o);
 }
+const adviceFor = NowWear.advice;   // 穿衣建議：與小工具共用（wear.js）
 function rainText(hours, tz){
   const wet = hours.filter(h=>h.p>=50 || h.mm>=0.3);
   if(!wet.length) return '';
@@ -391,7 +413,7 @@ async function loadWeather(lat,lon,id){
       const hr = k=>({t:T[k], now:k===i0, p:d.hourly.precipitation_probability?.[k]??0, mm:d.hourly.precipitation?.[k]??0});
       const next2 = [0,1,2].filter(k=>i0+k<T.length).map(k=>hr(i0+k)), next4 = [0,1,2,3].filter(k=>i0+k<T.length).map(k=>hr(i0+k));
       weather.extra = {feel:d.current.apparent_temperature, hum:d.current.relative_humidity_2m, uv:d.hourly.uv_index?.[i0],
-        rain:rainText(next2,d.timezone), umbrella:next4.some(h=>h.p>=50||h.mm>=0.3)};
+        rain:rainText(next2,d.timezone), umbrella:NowWear.wet(next4)};
       weather.extra.tip = adviceFor(weather.extra);
       renderInfo();
     }catch(e){ console.error(e); }
@@ -452,6 +474,8 @@ function renderPanel(){
   add('h3','其他');
   const lnk = document.createElement('a'); lnk.href = `chaos.html?c=${(picked && CITIES[picked.code]?.key) || 'taipei'}`;
   lnk.textContent = '🎮 3D 災難模擬器'; lnk.className = 'lk'; pn.append(lnk);
+  const cp = document.createElement('a'); cp.href = '#compare'; cp.textContent = '⚖️ 雙城此刻對比卡'; cp.className = 'lk';
+  cp.onclick = e=>{ e.preventDefault(); startCompare(); }; pn.append(cp);
   const fb = document.createElement('a'); fb.href = 'https://github.com/vivkersatin/now-city/issues/new'; fb.target = '_blank'; fb.rel = 'noopener';
   fb.textContent = '💬 給建議／回報問題'; fb.className = 'lk'; pn.append(fb);
 }
@@ -471,8 +495,11 @@ async function loadPlace(lat,lon,id){
     const names = [d.principalSubdivision, d.city, d.locality].filter(Boolean);
     const code = CITIES[d.principalSubdivisionCode] ? d.principalSubdivisionCode : names.map(n=>NAMES[n]).find(Boolean);
     $('place').textContent = [...new Set(names)].join(' ') || '目前位置';
-    if(code){ showCounty(CITIES[code]); return; }
+    maybeWear();
+    gpsCounty = null; gpsParams = null;
+    if(code){ gpsCounty = CITIES[code]; setLast(CITIES[code].key); showCounty(CITIES[code]); return; }
     const label = $('place').textContent, tw = county(names);
+    setLast(tw ? tw.key : null);
     let spec = tw ? {tw:tw.name} : null;
     if(!spec && IMAGE_API && d.countryCode && d.countryCode!=='TW'){
       try{
@@ -482,7 +509,7 @@ async function loadPlace(lat,lon,id){
         if(name) spec = {name, lat:lat.toFixed(2), lon:lon.toFixed(2), country:d.countryCode};
       }catch(e){}
     }
-    if(IMAGE_API && spec && !spec.tw) model(spec, label); else art(spec, label);
+    if(IMAGE_API && spec && !spec.tw){ gpsParams = spec; model(spec, label); } else art(spec, label);
   }catch(e){
     if(id!==request) return;
     $('place').textContent = `北緯 ${lat.toFixed(3)} 東經 ${lon.toFixed(3)}`;
@@ -519,12 +546,14 @@ function refresh(){
 }
 
 function show(city){
+  if(compareFrom && city){ const a = compareFrom; endCompareMode(); return openCompare(a, placeOf(city)); }   // 對比模式：選到的地點是 B，不切換主畫面
+  if(!city) endCompareMode();
   artKey = ''; picked = city; timeZone = city ? city.timeZone : undefined; weather = null; here = null;
   $('weather').textContent = ''; $('info').textContent = ''; closePanel(); $('results').textContent = ''; $('q').value = '';
   $('q').blur(); scrollTo(0,0);
   if(city && Number.isFinite(city.lat) && Number.isFinite(city.lon)){
     const u = new URL(location.href);
-    for(const k of ['lat','lon','name','k','g','p']) u.searchParams.delete(k);
+    for(const k of ['lat','lon','name','k','g','p','go','wear','compare']) u.searchParams.delete(k);
     u.searchParams.set('lat', city.lat.toFixed(4));
     u.searchParams.set('lon', city.lon.toFixed(4));
     if(city.name) u.searchParams.set('name', city.name);
@@ -705,6 +734,86 @@ $('search').onsubmit = async e=>{
 };
 $('q').addEventListener('input',()=>{ searchId++; message(''); });
 
+/* ---------- 雙城此刻對比卡（程式在 compare.js，按下才載入） ---------- */
+/* 統一的地點資料：{name, lat, lon, code?, key?, poi?, geoId?, specParams?}；specParams 是向 Worker 讀現成 3D 清單的參數 */
+function placeOf(c){
+  const base = {name:c.name, lat:c.lat, lon:c.lon};
+  if(c.code && CITIES[c.code]){ const t = CITIES[c.code]; return {name:t.name, lat:t.lat, lon:t.lon, code:t.code, key:t.key, specParams:{tw:t.name}}; }
+  if(c.poi) return {...base, poi:c.poi, specParams:{poi:c.poi}};
+  if(c.geoId) return {...base, geoId:c.geoId, specParams:{id:c.geoId}};
+  return base;
+}
+function currentPlace(){
+  if(picked) return {...placeOf(picked), isCurrent:true};
+  if(!here) return null;
+  if(gpsCounty) return {...placeOf(gpsCounty), isCurrent:true};
+  return {name:($('place').textContent||'').trim() || '目前位置', lat:here.lat, lon:here.lon, ...(gpsParams ? {specParams:gpsParams} : {}), isCurrent:true};
+}
+/* 連結用的地點代號：縣市與景點只寫名稱；其他寫「名稱@[g地名庫編號_]緯度_經度」，連結打開時不必再查地名 */
+const numTxt = v=>String(+(+v).toFixed(2));
+function tokenOf(p){
+  if(p.code || p.poi) return p.name;
+  return `${String(p.name).replace(/[,@]/g,' ').trim()}@${p.geoId?'g'+p.geoId+'_':''}${numTxt(p.lat)}_${numTxt(p.lon)}`;
+}
+async function resolvePlace(tok){
+  tok = String(tok||'').trim().slice(0,80); if(!tok) return null;
+  const m = tok.match(/^(.*)@(?:g(\d+)_)?(-?\d+(?:\.\d+)?)_(-?\d+(?:\.\d+)?)$/);
+  if(m){
+    const lat = +m[3], lon = +m[4];
+    if(Math.abs(lat)<=90 && Math.abs(lon)<=180) return placeOf({name:m[1].trim()||'目前位置', lat, lon, ...(m[2]?{geoId:+m[2]}:{})});
+    return null;
+  }
+  const t = toTai(tok), tw = TAIWAN.find(c=>c.name===t) || TAIWAN.filter(c=>c.name.includes(t))[0];
+  if(tw) return placeOf(tw);
+  const ql = tok.toLowerCase().replace(/臺/g,'台'), spot = POIS.find(p=>p.names.some(n=>{ n=n.toLowerCase(); return n===ql || (ql.length>=2 && n.includes(ql)); }));
+  if(spot) return placeOf({poi:spot.id, name:spot.name, lat:spot.lat, lon:spot.lon});
+  const zh = tok.replace(/臺/g,'台').replace(/市$/,''), known = Object.hasOwn(ALIAS,tok) ? tok : zh, a = Object.hasOwn(ALIAS,known) && ALIAS[known];
+  if(a){ const best = (await geocode(a.en)).filter(r=>r.country_code===a.cc).sort(byRank)[0]; if(best) return placeOf({...toCity(best), name:known}); }
+  const found = (await geocode(tok)).filter(r=>!/^PCL/.test(r.feature_code||'')).sort((x,y)=>people(y)-people(x));
+  return found[0] ? placeOf(toCity(found[0])) : null;
+}
+function endCompareMode(){ if(compareFrom){ compareFrom = null; message(''); } }
+function startCompare(){
+  const A = currentPlace();
+  if(!A) return message('還在定位中，等位置出來再試一次');
+  closePanel(); compareFrom = A; $('results').textContent = '';
+  const box = $('results'), hint = document.createElement('div');
+  hint.style.cssText = 'width:100%;text-align:center;font-size:13px'; hint.textContent = `⚖️ 要和「${A.name}」對比哪裡？在下面搜尋，或點最愛地點：`;
+  box.append(hint);
+  for(const f of favs()){ if(favId(f)===favId(A)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = f.name; b.onclick = ()=>show(f); box.append(b); }
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕ 取消'; x.onclick = endCompareMode; box.append(x);
+}
+let cmpMod = null;
+async function openCompare(A, B, o={}){
+  if(tokenOf(A)===tokenOf(B)){ message('請選兩個不同的地方'); if(o.onClose) o.onClose(); return; }
+  try{ cmpMod = cmpMod || await import('./compare.js'); }
+  catch(e){ console.error(e); message('對比卡載入失敗，請稍後再試'); if(o.onClose) o.onClose(); return; }
+  cmpMod.open({
+    getJSON, describe, wear:NowWear, skyColors,
+    link:(a,b)=>`${location.origin}${location.pathname}?compare=${[a,b].map(p=>encodeURIComponent(tokenOf(p))).join(',')}`,
+    hold:on=>{ try{ frame && frame.contentWindow.postMessage(on?'pause':'resume', location.origin); }catch(e){} },
+    liveShot:()=>{ try{ const w = frame && $('stage').classList.contains('is3d') && frame.contentWindow; return w && w.__settled && w.__settled() ? w.__shot() : null; }catch(e){ return null; } },
+    /* 只讀現成的 3D 清單：主頁已經在載的直接共用，否則 GET /spec；沒有就回 null，絕不觸發生成 */
+    specFor: async params=>{
+      const q = new URLSearchParams(params).toString();
+      if(specs.has(q)){ try{ return await specs.get(q); }catch(e){} }
+      const f = await getJSON(`${IMAGE_API}/spec?${q}`); return f.ready ? f : null;
+    }
+  }, A, B, o);
+}
+async function bootCompare(param){
+  paint();
+  const toks = param.split(',').map(x=>x.trim()).filter(Boolean).slice(0,2);
+  const leave = ()=>{ try{ history.replaceState(null,'',location.pathname); }catch(e){} refresh(); };
+  if(toks.length<2){ message('對比連結不完整'); return leave(); }
+  message('載入對比卡…');
+  try{
+    const [a,b] = await Promise.all(toks.map(resolvePlace));
+    if(!a || !b){ message(`找不到「${!a?toks[0]:toks[1]}」，請改用搜尋`); return leave(); }
+    message(''); openCompare(a, b, {onClose:leave});
+  }catch(e){ console.error(e); message('對比連結載入失敗，請稍後再試'); leave(); }
+}
+
 /* 分享圖片：把目前的城市畫面、時間、地點、天氣合成一張 1080×1440 的圖 */
 $('share').onclick = async ()=>{
   const btn = $('share'); btn.disabled = true;
@@ -803,6 +912,7 @@ const fx = {kind:'partly', night:false};
   let last=0;
   function frame(t){
     requestAnimationFrame(frame);
+    if(document.hidden || document.body.classList.contains('show3d')) return;   // 看不到的時候不畫，3D 才有更多效能
     if(t-last<33) return;
     const dt=Math.min((t-last)/1000,.1); last=t;
     g.clearRect(0,0,w,h);
@@ -858,16 +968,35 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden && Date.n
     const had=!!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('./sw.js').then(reg=>{ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) reg.update().catch(()=>{}); }); }).catch(()=>{});
     navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(had) toast(); });
+    navigator.serviceWorker.addEventListener('message',e=>{ if(e.data && e.data.type==='now-city-update') toast(); });
   }
+})();
+/* 閒置時先把 3D 函式庫放進瀏覽器快取：之後切到 3D（或換城市）不必等下載。省流量模式不預載 */
+(function(){
+  const go = ()=>{
+    if(navigator.connection && navigator.connection.saveData) return;
+    for(const u of ['build/three.module.js','examples/jsm/controls/OrbitControls.js','examples/jsm/utils/BufferGeometryUtils.js']){
+      const l = document.createElement('link'); l.rel = 'modulepreload'; l.crossOrigin = ''; l.href = 'https://cdn.jsdelivr.net/npm/three@0.170.0/'+u; document.head.append(l);
+    }
+  };
+  window.requestIdleCallback ? requestIdleCallback(go,{timeout:4000}) : setTimeout(go,2500);
 })();
 const urlParams = new URLSearchParams(location.search);
 const pLat = parseFloat(urlParams.get('lat')), pLon = parseFloat(urlParams.get('lon')), pName = (urlParams.get('name')||'').slice(0,60);
 const pK = urlParams.get('k'), pG = Number(urlParams.get('g')), pP = urlParams.get('p');
-if(Number.isFinite(pLat) && Number.isFinite(pLon) && pName){
+const pCompare = urlParams.get('compare'), pGo = (urlParams.get('go')||'').slice(0,80);
+if(pCompare){
+  bootCompare(pCompare.slice(0,400));
+}else if(pGo && !(Number.isFinite(pLat) && Number.isFinite(pLon))){
+  paint(); message('前往「'+pGo+'」…');
+  resolvePlace(pGo).then(p=>{ message(''); if(p) show({...p, label:p.name}); else{ message(`找不到「${pGo}」，已改用目前位置`); refresh(); } }).catch(()=>{ refresh(); });
+}else if(Number.isFinite(pLat) && Number.isFinite(pLon) && pName){
   show({lat:pLat, lon:pLon, name:pName, label:pName,
     ...(pK && CITIES[pK] ? {code:pK} : {}), ...(Number.isInteger(pG) && pG>0 ? {geoId:pG} : {}), ...(pP && /^[a-z]{2,20}$/.test(pP) ? {poi:pP} : {})});
 }else{
-  paint(); refresh();
+  paint();
+  const lc = lastCounty(); if(lc) showCounty(lc);   // 先照上次的縣市開始載入，定位完成若不同再換
+  refresh();
 }
 </script>
 </body>

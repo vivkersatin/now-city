@@ -1,6 +1,7 @@
 // 此刻 now-city 小工具（Scriptable）
 // 桌面小工具：小／中尺寸；鎖定畫面：矩形、圓形、單行。點一下會開啟「此刻」網頁。
 // 天色用太陽高度計算，和網頁同一套：日出偏粉金、日落偏紫橘。
+// 體感穿衣模式：小工具「參數」填 wear（或 穿衣），改顯示體感溫度、濕度、UV 和一句穿衣建議（規則與網頁共用 wear.js）；點一下直達該城市的 3D。
 const SITE = 'https://vivkersatin.github.io/now-city/';
 
 // ---------- 純計算（可在電腦上測試） ----------
@@ -94,11 +95,23 @@ async function getPlace(cache){
 }
 async function getWeather(lat,lon,cache){
   try{
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&daily=sunrise,sunset&timeformat=unixtime&forecast_days=1&timezone=auto`;
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&hourly=precipitation_probability,precipitation,uv_index&daily=sunrise,sunset&timeformat=unixtime&forecast_days=1&timezone=auto`;
     const d = await new Request(u).loadJSON();
-    return {temp:Math.round(d.current.temperature_2m), feel:Math.round(d.current.apparent_temperature), hum:d.current.relative_humidity_2m, code:d.current.weather_code,
+    const H = (d.hourly && d.hourly.time) || [], nowS = Date.now()/1000; let i0 = 0; for(let k=0;k<H.length;k++) if(H[k]<=nowS) i0 = k;
+    const hrs = [0,1,2,3].filter(k=>i0+k<H.length).map(k=>({p:(d.hourly.precipitation_probability||[])[i0+k]||0, mm:(d.hourly.precipitation||[])[i0+k]||0}));
+    return {feelRaw:d.current.apparent_temperature, uv:(d.hourly&&d.hourly.uv_index||[])[i0], hrs,
+            temp:Math.round(d.current.temperature_2m), feel:Math.round(d.current.apparent_temperature), hum:d.current.relative_humidity_2m, code:d.current.weather_code,
             rise:d.daily&&d.daily.sunrise?d.daily.sunrise[0]*1000:null, set:d.daily&&d.daily.sunset?d.daily.sunset[0]*1000:null, off:d.utc_offset_seconds||0};
   }catch(e){ return cache.wx || null; }
+}
+/* 穿衣建議與網頁共用同一份規則（wear.js）：每次先抓最新的，抓不到就用上次存的；都沒有就回 null（穿衣模式改顯示提示） */
+async function loadWear(){
+  const p = fm.joinPath(fm.cacheDirectory(), 'now-city-wear.js');
+  let src = null;
+  try{ src = await new Request(SITE + 'wear.js').loadString(); if(src && src.includes('NowWear')) fm.writeString(p, src); else src = null; }catch(e){ src = null; }
+  if(!src){ try{ src = fm.readString(p); }catch(e){ src = null; } }
+  if(!src) return null;
+  try{ const m = {exports:{}}; new Function('module','exports',src)(m, m.exports); return m.exports; }catch(e){ return null; }
 }
 async function getImage(key){
   const p = fm.joinPath(fm.documentsDirectory(), `now-city-${key}.png`);
@@ -123,6 +136,41 @@ const sun = wx ? sunInfo(wx.rise, wx.set, wx.off, now.getTime()) : null;
 const bigText = sun ? `${sun.icon} ${sun.time}` : updated;                  // 大字：下一個日出／日落時間（不會過期）
 const subText = sun ? `${sun.label} · ${sun.sub}` : '更新時間';
 
+const WEAR_MODE = /wear|穿衣/i.test(String(args.widgetParameter||''));
+const NW = WEAR_MODE ? await loadWear() : null;
+const wearTip = wx && NW ? NW.advice({feel:wx.feelRaw, umbrella:NW.wet(wx.hrs||[]), uv:wx.uv}) : '';
+const wearBits = wx && NW ? NW.bits({feel:wx.feelRaw, hum:wx.hum, uv:wx.uv}).slice(1).join(' · ') : '';
+// 點小工具：台灣縣市直達該縣市 3D（?go=），其他地方就開網頁自己定位
+const openUrl = WEAR_MODE && place.key!=='generic' && TW.some(c=>c[0]===place.name) ? `${SITE}?go=${encodeURIComponent(place.name)}` : SITE;
+function buildWear(family){
+  const w = new ListWidget();
+  w.url = openUrl;
+  w.refreshAfterDate = new Date(Date.now() + 15*60000);
+  if(!wx || !NW){ const t = w.addText(!wx ? '天氣暫時無法取得' : '穿衣規則載入失敗，請連網後再試'); t.font = Font.systemFont(12); return w; }
+  if(family==='accessoryInline'){ w.addText(`${icon} 體感${wx.feel}° ${wearTip.replace(/，.*/,'')}`); return w; }
+  if(family==='accessoryCircular'){
+    const t = w.addText(`${wx.feel}°`); t.font = Font.semiboldSystemFont(20); t.centerAlignText();
+    const x = w.addText('體感'); x.font = Font.systemFont(10); x.centerAlignText();
+    return w;
+  }
+  if(family==='accessoryRectangular'){
+    const t = w.addText(`${place.name} ${icon}${wx.temp}° · 體感 ${wx.feel}°`); t.font = Font.boldSystemFont(12); t.lineLimit = 1; t.minimumScaleFactor = .7;
+    const e = w.addText(wearBits); e.font = Font.systemFont(11); e.lineLimit = 1;
+    const x = w.addText(wearTip); x.font = Font.systemFont(11);
+    return w;
+  }
+  const g = new LinearGradient();
+  g.colors = [new Color(sky.top), new Color(sky.mid), new Color(sky.bot)]; g.locations = [0, .52, 1];
+  w.backgroundGradient = g; w.setPadding(14, 16, 14, 16);
+  const small = family==='small', big = family==='large' || family==='extraLarge';
+  const add = (t, size, weight, op)=>{ const e = w.addText(t); e.font = weight==='b' ? Font.boldSystemFont(size) : weight==='u' ? Font.ultraLightSystemFont(size) : Font.systemFont(size); e.textColor = ink; if(op) e.textOpacity = op; return e; };
+  add(`${place.name} · ${icon} ${text} ${wx.temp}°C`, small?11:big?16:13, 'b').lineLimit = 1;
+  add(`體感 ${wx.feel}°`, small?38:big?84:52, 'u').minimumScaleFactor = .6;
+  add(wearBits, small?11:big?16:13, null, .8).lineLimit = 1;
+  w.addSpacer(small?4:8);
+  const tip = add(wearTip, small?13:big?24:17, 'b'); tip.minimumScaleFactor = .7;
+  return w;
+}
 function build(family){
   const w = new ListWidget();
   w.url = SITE;
@@ -183,7 +231,7 @@ function build(family){
 }
 
 const family = config.widgetFamily || 'medium';
-const widget = build(family);
+const widget = WEAR_MODE ? buildWear(family) : build(family);
 if(config.runsInWidget) Script.setWidget(widget);
 else await widget.presentMedium();
 Script.complete();

@@ -14,5 +14,20 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "體感穿衣",
+      "short_name": "穿衣",
+      "description": "看現在的體感、溼度、UV 和一句穿衣建議，再點進 3D 城市",
+      "url": "./?wear=1",
+      "icons": [
+        {
+          "src": "img/icon.png",
+          "sizes": "180x180",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

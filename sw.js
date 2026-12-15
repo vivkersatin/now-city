@@ -1,11 +1,13 @@
 // Service Worker：預先快取核心檔案，離線時還能開啟外殼。
-// 程式與頁面「先連網路、失敗才用快取」，這樣更新後重新整理一次就會拿到新版；圖片則先用快取、背景更新。
-const CACHE_NAME = 'now-city-v3';
+// 同源檔案一律「先用快取、同時背景更新」（stale-while-revalidate）：開啟時不必等網路，首屏更快；
+// 背景抓到新版時（ETag／Last-Modified 不同）會通知頁面，頁面跳出「有新版本，點此更新」。
+const CACHE_NAME = 'now-city-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './city.html',
   './engine.js',
+  './wear.js',
   './manifest.json',
   './img/icon.png',
   './cities/kit.js',
@@ -29,6 +31,13 @@ self.addEventListener('activate', event => {
   );
 });
 
+const sig = r => (r && r.headers && (r.headers.get('etag') || r.headers.get('last-modified'))) || '';
+let told = false;
+function tellUpdate() {
+  if (told) return; told = true;
+  self.clients.matchAll({type: 'window'}).then(cs => cs.forEach(c => c.postMessage({type: 'now-city-update'})));
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -41,11 +50,15 @@ self.addEventListener('fetch', event => {
   const isImage = url.pathname.includes('/img/');
   event.respondWith(caches.open(CACHE_NAME).then(async cache => {
     const cached = await cache.match(key);
-    const fetched = fetch(req, {cache: 'no-cache'}).then(res => {
-      if (res && res.ok && res.status === 200) cache.put(key, res.clone());
+    const fetched = fetch(req, {cache: 'no-cache'}).then(async res => {
+      if (res && res.ok && res.status === 200) {
+        const changed = cached && !isImage && sig(res) && sig(cached) && sig(res) !== sig(cached);
+        await cache.put(key, res.clone());
+        if (changed) tellUpdate();
+      }
       return res;
     });
-    if (isImage) { if (cached) { fetched.catch(() => {}); return cached; } return fetched; }
-    return fetched.catch(() => cached || Response.error());
+    if (cached) { event.waitUntil(fetched.catch(() => {})); return cached; }
+    return fetched.catch(() => Response.error());
   }));
 });

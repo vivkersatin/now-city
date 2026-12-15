@@ -4,11 +4,22 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const key = (new URLSearchParams(location.search).get('c')||'taipei').replace(/[^a-z]/g,'');
+const RING_API = 'https://now-city-api.vivkersatin.workers.dev';
+/* 首屏加速：city.html 在頁面一開始（three.js 還在下載時）就先發出天氣與真實底圖（/ring）的請求，放在 window.__early。
+   這裡只負責取用；條件不符（例如手工城市的座標要等模組才知道）就照原本流程自己抓 */
+const EARLY = window.__early || {};
+const ringFetch = id => fetch(`${RING_API}/ring?c=${encodeURIComponent(id)}&v=2`,{signal:AbortSignal.timeout(10000)}).then(r=>r.json());
+const hashSpec = key==='auto' ? (()=>{ try{ return JSON.parse(decodeURIComponent(location.hash.slice(1))); }catch(e){ return null; } })() : null;
 const mod = (await import(`./cities/${key}.js`)).default;
 // c=auto：清單放在網址 # 後面（由主頁向 Worker 取得）
-const city = key==='auto' ? mod(JSON.parse(decodeURIComponent(location.hash.slice(1)))) : mod;
+const city = key==='auto' ? mod(hashSpec||JSON.parse(decodeURIComponent(location.hash.slice(1)))) : mod;
 document.title = '微縮'+city.name; document.querySelector('h1').textContent = city.name;
 const $ = id => document.getElementById(id);
+const wxGet = async()=>{ try{
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=${encodeURIComponent(city.tz||'Asia/Taipei')}`);
+  if(!r.ok) throw 0; return await r.json(); }catch(err){ return null; } };
+let wxFirst = EARLY.wx && EARLY.wxKey===`${city.lat},${city.lon},${city.tz||'Asia/Taipei'}` ? EARLY.wx : (Number.isFinite(city.lat) && Number.isFinite(city.lon) ? wxGet() : null);   // 首屏加速：不等場景建完才抓天氣
+let wxDone = false;
 let RING = (()=>{ if(!city.ring) return 0;
   const rp=new URLSearchParams(location.search).get('ring');
   let n = rp!==null ? (+rp||0) : (city.ring.def||0);      // 沒帶 ?ring= 就用城市預設（taipei.js 的 ring.def）；?ring=0 可關掉
@@ -18,7 +29,7 @@ let RING = (()=>{ if(!city.ring) return 0;
 const PARAMS=new URLSearchParams(location.search);
 let ringJ=null;
 if(city.ring && (RING || PARAMS.get('real'))){
-  try{ const r=await fetch(`https://now-city-api.vivkersatin.workers.dev/ring?c=${city.ring.id}&v=2`,{signal:AbortSignal.timeout(10000)}), j=await r.json();
+  try{ const j=await (EARLY.ring && EARLY.ringId===city.ring.id ? EARLY.ring : ringFetch(city.ring.id));
     if(j.ready && (j.fine || !city.ring.needFine)) ringJ=j; else console.warn('ring: 資料尚未建立'); }catch(e){ console.warn('ring:',e); }
   if(!ringJ) RING=0; }      // 沒有資料就維持原本大小的舊版（自動組裝的城市：背景建好前先看舊版）
 const SC = (12+2*RING)/12;      // 場景相對 12×12 的倍率
@@ -256,6 +267,8 @@ function applyQuality(save){
 applyQuality(false);
 window.__quality=()=>qLevel;
 window.__shot=()=>{ renderer.render(scene,camera); return renderer.domElement; };   // 主頁分享圖片用：立刻重畫一次再讀，不需要 preserveDrawingBuffer
+let framesAfterWx=0;
+window.__settled=()=>ready&&wxDone&&framesAfterWx>=3;     // 已畫出第一幀、天氣也抓完（雙城對比卡要等這個才截圖）
 let qN=0,qSum=0,qPrev=0,qSkip=90;
 function qWatch(now){
   if(qPrev){ const d=now-qPrev;
@@ -291,13 +304,14 @@ function codeState(code, cover, windKmh){
   return S;
 }
 async function weather(){
+  const d = wxFirst ? await wxFirst : await wxGet(); wxFirst = null;
   try{
-    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=${encodeURIComponent(city.tz||'Asia/Taipei')}`);
-    if(!r.ok) throw 0; const d=await r.json();
+    if(!d) throw 0;
     const c=d.current; live={temp:Math.round(c.temperature_2m),elev:Number.isFinite(d.elevation)?d.elevation:null,s:codeState(c.weather_code,(c.cloud_cover??60)/100,c.wind_speed_10m)};
     const mm=s=>{ const [h,m]=s.split('T')[1].split(':'); return +h*60 + +m; };
     rise=mm(d.daily.sunrise[0]); set=mm(d.daily.sunset[0]);
   }catch(err){ live=null; }
+  wxDone = true;
   info(); sky();
 }
 const wstate=()=> mode==='live' ? (live?.s||PRESET.cloudy) : PRESET[mode]||PRESET.cloudy;
@@ -393,7 +407,7 @@ function placeLabels(){
   }
 }
 function animate(now){
-  qWatch(now);
+  qWatch(now); if(wxDone) framesAfterWx++;
   const dt=Math.max(0,Math.min((now-last)/1000,.05)); last=now; if(!calm) T+=dt;
   if(playing){ minutes=(minutes+dt*90)%1440; $('time').value=minutes; }
   controls.update(); camera.updateMatrixWorld(); sky();
@@ -413,10 +427,16 @@ function animate(now){
 }
 renderer.setAnimationLoop(animate);
 
-// 頁面切換至背景時暫停 3D 迴圈以節省電量，回到前景時恢復
-document.addEventListener('visibilitychange', ()=>{
-  if(document.hidden) renderer.setAnimationLoop(null);
+// 頁面切換至背景、或主頁蓋了全螢幕卡片（雙城對比等）時暫停 3D 迴圈以節省電量，回到前景時恢復
+let held=false;
+function syncLoop(){
+  if(document.hidden || held) renderer.setAnimationLoop(null);
   else{ last=performance.now(); renderer.setAnimationLoop(animate); }
+}
+document.addEventListener('visibilitychange', syncLoop);
+addEventListener('message', ev=>{
+  if(ev.origin!==location.origin || ev.source!==parent) return;
+  if(ev.data==='pause'){ held=true; syncLoop(); } else if(ev.data==='resume'){ held=false; syncLoop(); }
 });
 
 // WebGL Context Lost 容錯：避免手機記憶體不足時出現空白畫面
