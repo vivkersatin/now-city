@@ -1,7 +1,7 @@
 // Service Worker：預先快取核心檔案，離線時還能開啟外殼。
 // 同源檔案一律「先用快取、同時背景更新」（stale-while-revalidate）：開啟時不必等網路，首屏更快；
 // 背景抓到新版時（ETag／Last-Modified 不同）會通知頁面，頁面跳出「有新版本，點此更新」。
-const CACHE_NAME = 'now-city-v4';
+const CACHE_NAME = 'now-city-v5';
 const CORE_ASSETS = [
   './',
   './index.html',

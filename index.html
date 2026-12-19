@@ -2,6 +2,11 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
+<script>
+try{var a=JSON.parse(localStorage.getItem('nc.a11y.v1')||'{}'),h=document.documentElement;
+if(a.contrast===1)h.dataset.ncContrast='high';
+if(a.font===125||a.font===150)h.dataset.ncFont=a.font;}catch(e){}
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -77,12 +82,51 @@ body.show3d #fx{display:none}
 @media (prefers-reduced-motion:reduce){#fx{display:none}}
 #updToast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 10px);z-index:60;font:inherit;font-size:14px;font-weight:600;color:#fff;background:rgba(31,50,74,.92);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:10px 18px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 </style>
+<style>
+html{font-size:calc(100% * var(--nc-fs,1))}
+html[data-nc-font="125"]{--nc-fs:1.25}
+html[data-nc-font="150"]{--nc-fs:1.5}
+.nc-card{background:var(--nc-card-bg,#fff);color:var(--nc-card-fg,#14262b);border:1px solid #8aa0a4;border-radius:12px;padding:12px;margin:8px 0}
+.nc-card summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer}
+.nc-card select,.nc-btn{min-height:48px;font:inherit;border-radius:10px;border:2px solid #12636b;background:var(--nc-card-bg,#fff);color:inherit;padding:6px 12px}
+.nc-card select{width:100%;margin:4px 0 8px}
+.nc-btn{cursor:pointer;font-weight:700}
+.nc-btn[aria-pressed=true]{background:#12636b;color:#fff}
+#ncSunNow{font-size:1.15em;font-weight:700;margin:6px 0;font-variant-numeric:tabular-nums}
+#ncSunList{list-style:none;padding:0;margin:0}
+#ncSunList li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #8aa0a4}
+#ncMsg{display:block;min-height:1.5em;margin-top:6px}
+#ncUrl{width:100%;min-height:44px;font:inherit}
+.nc-fab{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;width:52px;height:52px;border-radius:50%;padding:0;font-size:22px}
+.nc-sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0;box-shadow:0 -4px 20px #0006;display:grid;gap:10px;max-height:80vh;overflow:auto;margin:0}
+.nc-sheet[hidden],#ncExit[hidden]{display:none}
+.nc-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#ncExit{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:70;min-height:56px}
+html[data-nc-present] [data-nc-chrome],html[data-nc-present] .nc-fab{display:none!important}
+/* 高對比（目標 WCAG AAA 7:1）：白字黑底 21:1、連結黃 19.6:1、焦點青 16:1。3D 畫布本身不在此範圍 */
+html[data-nc-contrast=high] :where(body,header,footer,nav,aside,section,article,details,dialog,button,input,select,textarea,.nc-card,.nc-sheet){background:#000!important;color:#fff!important;border-color:#fff!important;text-shadow:none!important;box-shadow:none!important}
+html[data-nc-contrast=high] :where(p,span,li,h1,h2,h3,h4,label,td,th,small,summary){color:#fff!important}
+html[data-nc-contrast=high] a{color:#ff0!important;text-decoration:underline!important}
+html[data-nc-contrast=high] :where(button,input,select,textarea){border:2px solid #fff!important}
+html[data-nc-contrast=high] .nc-btn[aria-pressed=true]{background:#fff!important;color:#000!important}
+html[data-nc-contrast=high] :focus-visible{outline:3px solid #0ff!important;outline-offset:2px}
+html[data-nc-contrast=high] *{backdrop-filter:none!important}
+:focus-visible{outline:3px solid #b45f00;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* now-city 版面調整：浮動鈕在左下、避開搜尋列與核心區 */
+.nc-fab{left:10px;bottom:calc(104px + env(safe-area-inset-bottom));width:44px;height:44px;font-size:20px;background:rgba(255,255,255,.78);color:#1f324a;z-index:55}
+#ncSunBtn{bottom:calc(156px + env(safe-area-inset-bottom))}
+.nc-sheet{z-index:65;text-align:left;color:#1f324a}
+.nc-sheet .nc-card{margin:0}
+html[data-nc-present] .nc-sheet{display:none!important}
+</style>
 </head>
 <body>
 <div id="sky"></div>
 <canvas id="fx"></canvas>
 <main>
-  <header>
+  <header data-nc-chrome>
     <div id="date"></div>
     <div id="time"></div>
     <div id="place">定位中…</div>
@@ -94,7 +138,7 @@ body.show3d #fx{display:none}
   <div id="stage"><img id="city" alt="城市微縮模型"><div id="view" role="group" aria-label="顯示模式"><button type="button" data-v="2d" aria-pressed="true">2D</button><button type="button" data-v="3d" aria-pressed="false">3D</button></div></div>
   <script>/* 首屏加速：馬上放上次所在縣市的圖（沒有就放通用圖），不等定位完成 */
   (function(){var s="img/generic.webp";try{var k=localStorage.getItem("now-last");if(k&&/^[a-z]{3,12}$/.test(k))s="img/"+k+"-2d.webp";}catch(e){}document.getElementById("city").src=s;})();</script>
-  <footer>
+  <footer data-nc-chrome>
     <div id="note"></div>
     <div id="sunrow"><button id="sunset" type="button">🌇 日落</button><button id="sunrise" type="button">🌅 日出</button><button id="back" type="button" hidden>📍 現在位置</button></div>
     <div id="results" aria-live="polite"></div>
@@ -998,6 +1042,285 @@ if(pCompare){
   const lc = lastCounty(); if(lc) showCounty(lc);   // 先照上次的縣市開始載入，定位完成若不同再換
   refresh();
 }
+</script>
+<button class="nc-btn nc-fab" id="ncSunBtn" type="button" aria-label="黃金時刻與視角分享" aria-expanded="false">🌅</button>
+<section class="nc-card nc-sheet" id="ncTools" role="dialog" aria-label="黃金時刻與視角分享" hidden>
+<!-- nc-addon -->
+<details class="nc-card" id="ncSun" open>
+  <summary>🌅 黃金時刻</summary>
+  <label for="ncSunSel">景點</label>
+  <select id="ncSunSel"></select>
+  <p id="ncSunNow" role="timer"></p>
+  <ul id="ncSunList"></ul>
+</details>
+<!-- nc-addon -->
+<div class="nc-card" data-nc-chrome>
+  <button class="nc-btn" id="ncCopy" type="button">🔗 複製視角連結</button>
+  <span id="ncMsg" role="status"></span>
+  <input id="ncUrl" readonly hidden aria-label="視角連結">
+</div>
+<button class="nc-btn" id="ncToolsClose" type="button">關閉</button>
+</section>
+<button class="nc-btn nc-fab" id="ncA11yBtn" type="button" aria-label="無障礙設定" aria-expanded="false">♿</button>
+<section class="nc-card nc-sheet" id="ncA11y" role="dialog" aria-label="無障礙設定" hidden>
+  <button class="nc-btn" id="ncHC" type="button" aria-pressed="false">高對比模式</button>
+  <div class="nc-row" role="group" aria-label="字級">
+    <button class="nc-btn" data-font="100" type="button" aria-pressed="false">標準</button>
+    <button class="nc-btn" data-font="125" type="button" aria-pressed="false">125%</button>
+    <button class="nc-btn" data-font="150" type="button" aria-pressed="false">150%</button>
+  </div>
+  <button class="nc-btn" id="ncPresent" type="button">簡報全螢幕</button>
+  <button class="nc-btn" id="ncClose" type="button">關閉</button>
+</section>
+<button class="nc-btn" id="ncExit" type="button" hidden>結束簡報</button>
+<script>
+window.NC=window.NC||{};
+/* --- 設定與對接點：請改成你們的資料與 3D 函式 --- */
+NC.cfg={
+  TZ:undefined,      // 景點所在時區，例 'Asia/Taipei'；undefined＝用裝置時區
+  PREC:4,            // 相機座標小數位
+  BOUND:1e7,         // 相機座標絕對值上限（依你們座標系調整）
+  LANDMARKS:(typeof POIS!=='undefined'?POIS:[]).map(function(p){return{id:p.id,name:p.name+'・'+p.where,lat:p.lat,lon:p.lon,tz:p.tz}})
+};
+NC.view=(function(){
+  var cache={pos:[20,21.5,20],tgt:[0,1.5,0],zoom:1,minutes:null,follow:true},pending=null;
+  function fw(){try{return (typeof frame!=='undefined'&&frame&&frame.contentWindow)||null}catch(e){return null}}
+  function post(m){var w=fw();if(w)w.postMessage(m,location.origin)}
+  function request(){post({type:'nc-get-view'})}
+  function apply(){if(pending)post(Object.assign({type:'nc-set-view'},pending))}
+  addEventListener('message',function(e){
+    if(e.origin!==location.origin)return;
+    if(e.data==='3d-ready'){request();apply()}
+    else if(e.data&&e.data.type==='nc-view'){
+      if(Array.isArray(e.data.pos))cache.pos=e.data.pos;
+      if(Array.isArray(e.data.tgt))cache.tgt=e.data.tgt;
+      if(e.data.zoom>0)cache.zoom=e.data.zoom;
+      if(typeof e.data.minutes==='number')cache.minutes=e.data.minutes;
+      cache.follow=!!e.data.followNow;
+    }
+  });
+  setInterval(request,1500);
+  return{
+    getCam:function(){request();return{pos:cache.pos,tgt:cache.tgt,zoom:cache.zoom}},
+    setCam:function(p,t,z){cache.pos=p;cache.tgt=t;if(z>0)cache.zoom=z;
+      pending=Object.assign({},pending,{pos:p,tgt:t,zoom:cache.zoom});apply()},
+    layerIds:function(){return['2d','3d']},
+    getLayers:function(){return[(typeof view3d!=='undefined'&&view3d)?'3d':'2d']},
+    setLayers:function(a){var v=a.indexOf('3d')>-1;
+      if(typeof view3d!=='undefined'&&v!==view3d){view3d=v;syncView();if(typeof curHand!=='undefined'&&curHand)showCounty(curHand)}},
+    getTime:function(){var d=new Date();
+      if(cache.minutes!==null&&!cache.follow)d.setHours(cache.minutes/60|0,cache.minutes%60,0,0);
+      return d},
+    setTime:function(d){var m=d.getHours()*60+d.getMinutes();cache.minutes=m;cache.follow=false;
+      pending=Object.assign({},pending,{minutes:m});apply()}
+  };
+})();
+NC.reduceMotion=function(){return window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches};
+/* 既有 flyTo／鏡頭動畫請加：if(NC.reduceMotion()){直接跳到目標;return} */
+
+/* ========== 1. 黃金時刻（內嵌精簡 SunCalc 演算法，Meeus 簡化式，精度約 ±1~2 分鐘） ========== */
+NC.sun=(function(){
+  var PI=Math.PI,R=PI/180,DAY=864e5,E=R*23.4397,S=Math.sin,cur=null,cache={};
+  function toJ(d){return d/DAY-0.5+2440588}
+  function fromJ(j){return new Date((j+0.5-2440588)*DAY)}
+  function times(date,lat,lng){   // 回傳依時間排序的時段；極區無日出日落回傳 null
+    var lw=R*-lng,phi=R*lat,d=toJ(date)-2451545,n=Math.round(d-0.0009-lw/(2*PI)),
+        ds=0.0009+lw/(2*PI)+n,M=R*(357.5291+0.98560028*ds),
+        L=M+R*(1.9148*S(M)+0.02*S(2*M)+0.0003*S(3*M))+R*102.9372+PI,
+        dec=Math.asin(S(L)*S(E)),Jn=2451545+ds+0.0053*S(M)-0.0069*S(2*L);
+    function at(h){
+      var c=(S(h*R)-S(phi)*S(dec))/(Math.cos(phi)*Math.cos(dec));
+      if(!(c>=-1&&c<=1))return null;
+      var Js=2451545+0.0009+(Math.acos(c)+lw)/(2*PI)+n+0.0053*S(M)-0.0069*S(2*L);
+      return{rise:fromJ(2*Jn-Js),set:fromJ(Js)};
+    }
+    var a0=at(-0.833),a6=at(6),m4=at(-4),m8=at(-8);
+    if(!a0||!a6||!m4||!m8)return null;
+    // 黃金時刻＝太陽高度 6°～-4°；藍調＝-4°～-8°
+    return[{k:'晨藍調',s:m8.rise,e:m4.rise,t:'blue'},{k:'晨黃金時刻',s:m4.rise,e:a6.rise,t:'gold'},
+      {k:'日出',s:a0.rise,t:'pt'},{k:'日落',s:a0.set,t:'pt'},
+      {k:'晚黃金時刻',s:a6.set,e:m4.set,t:'gold'},{k:'晚藍調',s:m4.set,e:m8.set,t:'blue'}]
+      .sort(function(x,y){return x.s-y.s});
+  }
+  function noon(off){var d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()+off,12)}
+  function slots(lm,off){
+    var key=lm.id+'|'+noon(off).toDateString();
+    return key in cache?cache[key]:(cache[key]=times(noon(off),lm.lat,lm.lon));
+  }
+  function two(n){return(n<10?'0':'')+n}
+  function dur(ms){ms=Math.max(0,Math.floor(ms/1000));return two(ms/3600|0)+':'+two(ms%3600/60|0)+':'+two(ms%60)}
+  function hm(d){return new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:NC.cfg.TZ}).format(d)}
+  function tick(){
+    if(!cur||document.hidden)return;
+    var el=document.getElementById('ncSunNow'),a=slots(cur,0),b=slots(cur,1);
+    if(!a||!b){el.textContent='今日無日出日落（極區）';return}
+    var now=new Date(),all=a.concat(b),inr=null,next=null;
+    all.forEach(function(x){
+      if(x.e&&x.s<=now&&now<x.e)inr=x;
+      if(x.s>now&&(!next||x.s<next.s))next=x;
+    });
+    el.textContent=inr?'現在：'+inr.k+'・剩 '+dur(inr.e-now):'下一個：'+next.k+' '+hm(next.s)+'・倒數 '+dur(next.s-now);
+  }
+  function setLandmark(id){
+    var lm=NC.cfg.LANDMARKS.filter(function(x){return x.id===id})[0]||NC.cfg.LANDMARKS[0];
+    cur=lm;NC.cfg.TZ=lm.tz;document.getElementById('ncSunSel').value=lm.id;
+    try{localStorage.setItem('nc.sun.lm',lm.id)}catch(e){}
+    var ul=document.getElementById('ncSunList'),a=slots(lm,0);ul.textContent='';
+    (a||[]).forEach(function(x){
+      var li=document.createElement('li'),l=document.createElement('span'),r=document.createElement('span');
+      l.textContent=(x.t==='gold'?'⭐ ':'')+x.k;
+      r.textContent=x.e?hm(x.s)+'–'+hm(x.e):hm(x.s);
+      li.append(l,r);ul.append(li);
+    });
+    tick();
+  }
+  function init(){
+    var sel=document.getElementById('ncSunSel');if(!sel)return;
+    NC.cfg.LANDMARKS.forEach(function(x){var o=document.createElement('option');o.value=x.id;o.textContent=x.name;sel.append(o)});
+    sel.addEventListener('change',function(){setLandmark(sel.value)});
+    var last=null;try{last=localStorage.getItem('nc.sun.lm')}catch(e){}
+    setLandmark(last);
+    setInterval(tick,1000);document.addEventListener('visibilitychange',tick);
+  }
+  return{times:times,init:init,setLandmark:setLandmark}   // 既有「選景點」事件可呼叫 NC.sun.setLandmark(id)
+})();
+
+/* ========== 2. 視角分享連結（?cam=px,py,pz,tx,ty,tz&layer=a,b&time=YYYY-MM-DDTHH:mm） ========== */
+NC.share=(function(){
+  var NUM=/^-?\d{1,9}(\.\d{1,8})?$/,TIME=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+  function two(n){return(n<10?'0':'')+n}
+  function msg(t){var e=document.getElementById('ncMsg');if(e)e.textContent=t}
+  function build(){
+    var c=NC.view.getCam(),d=NC.view.getTime(),P=NC.cfg.PREC;
+    var cam=c.pos.concat(c.tgt).concat(c.zoom>0?[c.zoom]:[]).map(function(n){return+n.toFixed(P)}).join(',');
+    var q=new URLSearchParams();q.set('cam',cam);
+    q.set('layer',NC.view.getLayers().map(encodeURIComponent).join(','));
+    q.set('time',d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+'T'+two(d.getHours())+':'+two(d.getMinutes()));
+    var u=new URL(location.href);u.hash='';
+    // 只取代這三個參數，保留其他既有參數
+    ['cam','layer','time'].forEach(function(k){u.searchParams.delete(k)});
+    var rest=u.searchParams.toString();
+    return u.origin+u.pathname+'?'+(rest?rest+'&':'')+q.toString().replace(/%2C/gi,',').replace(/%3A/gi,':');
+  }
+  function parse(search){        // 回傳 {cam,layer,time,bad:[...]}；無效參數一律忽略
+    var p=new URLSearchParams(search),o={bad:[]},v;
+    if(p.has('cam')){
+      var a=p.get('cam').split(',');
+      v=(a.length===6||a.length===7)&&a.every(function(s){return NUM.test(s)})?a.map(Number):null;
+      if(v&&v.every(function(n){return Math.abs(n)<=NC.cfg.BOUND})&&v.slice(0,3).join()!==v.slice(3).join())
+        o.cam={pos:v.slice(0,3),tgt:v.slice(3,6),zoom:v[6]>0&&v[6]<=20?v[6]:undefined};else o.bad.push('cam');
+    }
+    if(p.has('layer')){
+      var raw=p.get('layer'),ok=NC.view.layerIds(),ids=raw===''?[]:raw.split(',');
+      if(ids.length>40)o.bad.push('layer');else{
+        o.layer=[];
+        ids.forEach(function(s){var id;try{id=decodeURIComponent(s)}catch(e){return}
+          if(id.length<=40&&ok.indexOf(id)>-1&&o.layer.indexOf(id)<0)o.layer.push(id)});
+        if(ids.length&&!o.layer.length){delete o.layer;o.bad.push('layer')}
+      }
+    }
+    if(p.has('time')){
+      var m=TIME.exec(p.get('time')),d=m&&new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]);
+      if(d&&d.getFullYear()>=2000&&d.getFullYear()<=2100&&d.getMonth()===m[2]-1&&d.getDate()===+m[3]&&+m[4]<24&&+m[5]<60)o.time=d;
+      else o.bad.push('time');
+    }
+    return o;
+  }
+  function restore(){            // 請在 3D 場景「載入完成」後呼叫一次
+    var o=parse(location.search),hit=false;
+    try{
+      if(o.cam){NC.view.setCam(o.cam.pos,o.cam.tgt,o.cam.zoom);hit=true}
+      if(o.layer){NC.view.setLayers(o.layer);hit=true}
+      if(o.time){NC.view.setTime(o.time);hit=true}
+    }catch(e){msg('還原視角失敗，已使用預設視角');return o}
+    if(o.bad.length)msg('部分參數無效，已忽略：'+o.bad.join('、'));
+    else if(hit)msg('已還原分享的視角');
+    return o;
+  }
+  function copy(text){
+    if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text);
+    return new Promise(function(ok,no){
+      var t=document.createElement('textarea');t.value=text;t.readOnly=true;t.style.cssText='position:fixed;opacity:0';
+      document.body.append(t);t.select();
+      try{document.execCommand('copy')?ok():no()}catch(e){no(e)}t.remove();
+    });
+  }
+  function init(){
+    var b=document.getElementById('ncCopy');if(!b)return;
+    b.addEventListener('click',function(){
+      var url=build(),box=document.getElementById('ncUrl');box.hidden=true;
+      copy(url).then(function(){msg('已複製連結')},function(){
+        box.value=url;box.hidden=false;box.select();msg('無法自動複製，請長按下方連結手動複製');
+      });
+    });
+  }
+  return{build:build,parse:parse,restore:restore,init:init};
+})();
+
+/* ========== 3. 無障礙（高對比／字級／簡報模式；設定存 localStorage 'nc.a11y.v1'） ========== */
+NC.a11y=(function(){
+  var KEY='nc.a11y.v1',st={contrast:0,font:100},h=document.documentElement;
+  function $(id){return document.getElementById(id)}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+  function apply(){
+    if(st.contrast)h.dataset.ncContrast='high';else delete h.dataset.ncContrast;
+    if(st.font>100)h.dataset.ncFont=st.font;else delete h.dataset.ncFont;
+    $('ncHC').setAttribute('aria-pressed',st.contrast?'true':'false');
+    document.querySelectorAll('[data-font]').forEach(function(b){
+      b.setAttribute('aria-pressed',+b.dataset.font===st.font?'true':'false')});
+  }
+  function present(on){
+    var exit=$('ncExit');exit.hidden=!on;
+    if(on){
+      h.dataset.ncPresent='1';sheet(false);
+      var r=h.requestFullscreen||h.webkitRequestFullscreen;   // iPhone Safari 不支援，僅隱藏周邊介面
+      if(r)try{var p=r.call(h);if(p&&p.catch)p.catch(function(){})}catch(e){}
+      exit.focus();
+    }else{
+      delete h.dataset.ncPresent;
+      if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
+    }
+  }
+  function sheet(open){
+    $('ncA11y').hidden=!open;$('ncA11yBtn').setAttribute('aria-expanded',open?'true':'false');
+    if(open)$('ncHC').focus();else $('ncA11yBtn').focus();
+  }
+  function init(){
+    if(!$('ncA11yBtn'))return;
+    try{var o=JSON.parse(localStorage.getItem(KEY));
+      if(o&&(o.contrast===0||o.contrast===1))st.contrast=o.contrast;
+      if(o&&[100,125,150].indexOf(o.font)>-1)st.font=o.font}catch(e){}
+    apply();
+    $('ncA11yBtn').onclick=function(){sheet($('ncA11y').hidden)};
+    $('ncClose').onclick=function(){sheet(false)};
+    $('ncHC').onclick=function(){st.contrast=st.contrast?0:1;apply();save()};
+    document.querySelectorAll('[data-font]').forEach(function(b){
+      b.onclick=function(){st.font=+b.dataset.font;apply();save()}});
+    $('ncPresent').onclick=function(){present(true)};
+    $('ncExit').onclick=function(){present(false)};
+    document.addEventListener('fullscreenchange',function(){
+      if(!document.fullscreenElement&&h.dataset.ncPresent)present(false)});
+    document.addEventListener('keydown',function(e){
+      if(e.key!=='Escape')return;
+      if(h.dataset.ncPresent)present(false);else if(!$('ncA11y').hidden)sheet(false)});
+  }
+  return{init:init};
+})();
+
+document.addEventListener('DOMContentLoaded',function(){
+  NC.sun.init();NC.share.init();NC.a11y.init();
+  var tb=document.getElementById('ncSunBtn'),ts=document.getElementById('ncTools');
+  if(tb&&ts){tb.onclick=function(){var open=ts.hidden;ts.hidden=!open;
+    tb.setAttribute('aria-expanded',open?'true':'false')};
+    document.getElementById('ncToolsClose').onclick=function(){ts.hidden=true;
+      tb.setAttribute('aria-expanded','false');tb.focus()};}
+  try{ /* 選到景點時，黃金時刻卡跟著切 */
+    if(typeof show==='function'){var _show=show;
+      show=function(city){_show(city);if(city&&city.poi)NC.sun.setLandmark(city.poi)};}
+    if(typeof picked!=='undefined'&&picked&&picked.poi)NC.sun.setLandmark(picked.poi);
+  }catch(e){}
+  NC.share.restore(); /* 相機還原會等 3D iframe ready 後再套用（見 NC.view pending） */
+});
 </script>
 </body>
 </html>

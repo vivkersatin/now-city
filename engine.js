@@ -437,6 +437,19 @@ document.addEventListener('visibilitychange', syncLoop);
 addEventListener('message', ev=>{
   if(ev.origin!==location.origin || ev.source!==parent) return;
   if(ev.data==='pause'){ held=true; syncLoop(); } else if(ev.data==='resume'){ held=false; syncLoop(); }
+  else if(ev.data && ev.data.type==='nc-get-view'){ /* 主頁視角分享連結：回報相機與時間 */
+    parent.postMessage({type:'nc-view',pos:camera.position.toArray(),tgt:controls.target.toArray(),
+      zoom:camera.zoom,minutes,followNow}, location.origin);
+  }
+  else if(ev.data && ev.data.type==='nc-set-view'){ /* 主頁還原分享連結的視角（逐項驗證，非法值忽略） */
+    const d=ev.data, vec=a=>Array.isArray(a)&&a.length===3&&a.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e4);
+    if(vec(d.pos)&&vec(d.tgt)){ camera.position.fromArray(d.pos); controls.target.fromArray(d.tgt); }
+    if(Number.isFinite(d.zoom)&&d.zoom>0&&d.zoom<=20){ camera.zoom=d.zoom; camera.updateProjectionMatrix(); }
+    if(Number.isFinite(d.minutes)&&d.minutes>=0&&d.minutes<1440){
+      timeMode(false,false); minutes=Math.floor(d.minutes); $('time').value=minutes; sky();
+    }
+    controls.update();
+  }
 });
 
 // WebGL Context Lost 容錯：避免手機記憶體不足時出現空白畫面
