@@ -24,7 +24,8 @@ jobs:
           errors = []
           for page in html_files:
               text = page.read_text(encoding='utf-8', errors='ignore')
-              if not re.search(r'<meta[^>]+name=["\']viewport["\'][^>]+content=["\'][^"\']*width=device-width', text, re.I):
+              is_redirect = 'location.replace' in text or 'http-equiv="refresh"' in text.lower()
+              if not is_redirect and not re.search(r'<meta[^>]+name=["\']viewport["\'][^>]+content=["\'][^"\']*width=device-width', text, re.I):
                   errors.append(f'{page}: missing responsive viewport meta')
               refs = re.findall(r'<(?:a|link)[^>]+href=["\']([^"\']+)["\']', text, re.I)
               refs += re.findall(r'<(?:img|script)[^>]+src=["\']([^"\']+)["\']', text, re.I)
