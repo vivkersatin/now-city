@@ -1,4 +1,5 @@
 name: now-city-check
+# v2: Playwright mobile screenshot + horizontal overflow check
 on:
   push:
     branches: [main]
@@ -10,7 +11,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      SITE_URL: https://vivkersatin.github.io/now-city/
     steps:
       - uses: actions/checkout@v4
       - name: Check viewport, links and images
@@ -47,8 +50,6 @@ jobs:
           print(f'Checked {len(html_files)} HTML file(s): viewport, links and images OK')
           PY
       - name: Verify deployed site returns 200
-        env:
-          SITE_URL: https://vivkersatin.github.io/now-city/
         run: |
           python3 - <<'PY'
           import os, re, sys, time, urllib.request
@@ -67,3 +68,47 @@ jobs:
               time.sleep(10)
           sys.exit('Deployed site did not return HTTP 200 with viewport meta')
           PY
+      - name: Install Playwright Chromium
+        run: |
+          python3 -m pip install --upgrade pip playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Mobile screenshot and horizontal overflow check (390x844)
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from playwright.sync_api import sync_playwright
+          url = os.environ['SITE_URL']
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+              response = page.goto(url, wait_until='domcontentloaded', timeout=60000)
+              page.wait_for_timeout(5000)
+              status = response.status if response else None
+              print(f'Mobile load: {url} -> {status}')
+              page.screenshot(path='mobile-390x844.png', full_page=True)
+              print('Saved screenshot: mobile-390x844.png')
+              metrics = page.evaluate('''() => {
+                const de = document.documentElement;
+                const offenders = [...document.querySelectorAll("*")]
+                  .map(el => { const r = el.getBoundingClientRect(); return {tag: el.tagName, cls: String(el.className || "").slice(0, 80), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width)}; })
+                  .filter(x => x.right > de.clientWidth + 1 || x.left < -1)
+                  .slice(0, 20);
+                return {innerWidth: window.innerWidth, clientWidth: de.clientWidth, scrollWidth: de.scrollWidth, bodyScrollWidth: document.body ? document.body.scrollWidth : null, offenders};
+              }''')
+              print(f'Overflow metrics: {metrics}')
+              browser.close()
+          overflow = max(metrics['scrollWidth'], metrics['bodyScrollWidth'] or 0) - metrics['clientWidth']
+          if status != 200:
+              sys.exit(f'Expected HTTP 200, got {status}')
+          if overflow > 1:
+              sys.exit(f'Horizontal overflow detected: {overflow}px beyond {metrics["clientWidth"]}px viewport')
+          print('No horizontal overflow at 390x844')
+          PY
+      - name: Upload mobile screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: now-city-mobile-390x844
+          path: mobile-390x844.png
+          if-no-files-found: warn
+          retention-days: 14
